@@ -1,0 +1,38 @@
+{#- Port of app/views/templates_preferences/_submitter_view_invitation_email_form.html.erb.
+    Locals: `template`, `emails.view`. -#}
+{%- import "shared/_button_title.html" as buttons -%}
+{%- set e = emails.view -%}
+<div id="submitter_view_invitation_email_form">
+  {% if e.is_custom %}
+    <form data-close-on-submit="false" class="button_to" method="post" action="/templates/{{ template.id }}/preferences"><input type="hidden" name="_method" value="delete" /><button id="submitter_view_invitation_email_reset_link" class="hidden" data-turbo-confirm="{{ t('are_you_sure_') }}" type="submit">/templates/{{ template.id }}/preferences</button><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" /><input type="hidden" name="config_key" value="submitter_view_invitation_email" /></form>
+  {% endif %}
+  <form data-close-on-submit="false" class="mt-1" id="submitter_view_invitation_email_template_form" autocomplete="off" action="/templates/{{ template.id }}/preferences" accept-charset="UTF-8" method="post"><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" />
+    <toggle-on-submit data-element-id="email_saved_alert_view"></toggle-on-submit>
+      <div class="form-control">
+        <div class="flex justify-between">
+          <div class="flex items-center">
+            <label class="label" for="template_preferences_invitation_view_email_subject">{{ t('email_subject') }}</label>
+            <span class="tooltip tooltip-right hidden md:flex" data-tip="{{ t('view_only_email_sent_to_recipients_that_need_to_only_review_the_documents') }}">
+              {{ svg_icon('info_circle', class='w-4 h-4') }}
+            </span>
+          </div>
+          {% if e.is_custom %}
+            <label for="submitter_view_invitation_email_reset_link" class="label underline">
+              {{ t('reset_default') }}
+            </label>
+          {% endif %}
+        </div>
+        <input required="required" class="base-input" dir="auto" type="text" value="{{ e.subject }}" name="template[preferences][invitation_view_email_subject]" id="template_preferences_invitation_view_email_subject" />
+      </div>
+      <div class="form-control">
+        <label class="label" for="template_preferences_invitation_view_email_body">{{ t('email_body') }}</label>
+        {% with name='template[preferences][invitation_view_email_body]', value=e.body, variables=e.variables %}{% include "personalization_settings/_email_body_editor.html" %}{% endwith %}
+      </div>
+</form>  <div class="form-control pt-2">
+    <button name="button" type="submit" form="submitter_view_invitation_email_template_form" class="base-button">{{ buttons.button_title(title=t('save'), disabled_with=t('saving')) }}
+</button>
+    <div class="flex justify-center">
+      <span id="email_saved_alert_view" class="text-sm invisible font-normal mt-0.5">{{ t('changes_have_been_saved') }}</span>
+    </div>
+  </div>
+</div>

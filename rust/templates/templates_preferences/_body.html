@@ -1,0 +1,186 @@
+{#- The content of app/views/templates_preferences/show.html.erb (inside the modal). -#}
+{%- import "shared/_button_title.html" as buttons -%}
+{%- import "templates_preferences/_clipboard_copy.html" as clip -%}
+  {% if options | length > 1 %}
+    <toggle-visible data-element-ids="{{ options_json }}" class="relative text-center block mt-3">
+      <div class="join">
+        {% for value in options %}
+          <span>
+            <input type="radio" name="option" id="option_{{ value }}" value="{{ value }}" class="peer hidden" data-action="change:toggle-visible#trigger"{% if value == 'general' %} checked="checked"{% endif %} />
+            <label for="option_{{ value }}" class="{% if loop.first %}!rounded-s-full{% endif %} btn btn-sm join-item peer-checked:btn-active normal-case px-5 md:px-0 {% if value == 'api' %}min-w-24 md:min-w-0{% endif %} {% if options | length > 2 %}md:w-44{% else %}md:w-48{% endif %}">
+              {% if value == 'general' %}{{ t('general') }}{% elif value == 'recipients' %}{{ t('recipients') }}{% else %}<span class="md:hidden">API</span><span class="hidden md:inline">{{ t('api_and_embedding') }}</span>{% endif %}
+            </label>
+          </span>
+        {% endfor %}
+      </div>
+    </toggle-visible>
+  {% endif %}
+  <div id="general" class="px-5 mb-4">
+    <form data-close-on-submit="false" class="mt-2" id="edit_template_{{ template.id }}" autocomplete="off" action="/templates/{{ template.id }}/preferences" accept-charset="UTF-8" method="post"><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" />
+      <toggle-on-submit data-element-id="bcc_saved_alert"></toggle-on-submit>
+        <div class="form-control">
+          <label class="label" for="template_preferences_bcc_completed">
+            <span class="flex items-center space-x-1 justify-between w-full">
+              <span>
+                {{ t('completed_documents_notification_bcc_address') }}
+              </span>
+            </span>
+</label>          <input type="email" multiple="multiple" name="template[preferences][bcc_completed]" autocomplete="off" class="base-input"{% if bcc_completed is not none %} value="{{ bcc_completed }}"{% endif %} id="template_preferences_bcc_completed">
+        </div>
+      <div class="form-control pt-3">
+        <button name="button" type="submit" class="base-button">{{ buttons.button_title(title=t('save'), disabled_with=t('updating')) }}
+</button>
+        <div class="flex justify-center">
+          <span id="bcc_saved_alert" class="text-sm invisible font-normal mt-0.5">{{ t('changes_have_been_saved') }}</span>
+        </div>
+      </div>
+</form>    <form data-close-on-submit="false" class="mb-5" id="edit_template_{{ template.id }}" autocomplete="off" action="/templates/{{ template.id }}/preferences" accept-charset="UTF-8" method="post"><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" />
+        <div class="form-control">
+          <label class="label pt-0" for="template_preferences_default_expire_at_duration">{{ t('default_expiration') }}</label>
+          <div class="flex flex-col md:flex-row md:items-center gap-2">
+            <show-on-value data-value="specified_date" data-selector-id="template_preferences_default_expire_at" class="flex w-full">
+              <select class="base-select flex-1" dir="auto" autocomplete="off" name="template[preferences][default_expire_at_duration]" id="template_preferences_default_expire_at_duration"><option value="">{{ t('none') }}</option>
+{% for d in durations %}<option {% if d == expire_duration %}selected="selected" {% endif %}value="{{ d }}">{{ t(d) }}</option>
+{% endfor %}<option {% if expire_duration == 'specified_date' %}selected="selected" {% endif %}value="specified_date">{{ t('specified_date') }}</option></select>
+            </show-on-value>
+            <submit-form data-on="change" data-submit-if-value="true" class="flex">
+              <input class="base-input flex-1{% if not expire_at %} hidden{% endif %}" dir="auto" autocomplete="off"{% if expire_at %} value="{{ expire_at }}"{% endif %} type="datetime-local" name="template[preferences][default_expire_at]" id="template_preferences_default_expire_at" />
+            </submit-form>
+          </div>
+        </div>
+</form>    <div class="collapse collapse-arrow join-item border border-base-300 mb-2">
+      <input type="checkbox" name="accordion">
+      <div class="collapse-title text-xl font-medium">
+        {{ t('form_preferences') }}
+      </div>
+      <div class="collapse-content">
+        <native-event data-on="submit" data-name="template-builder:update" data-dismiss="false" class="block">
+          {% include "templates_prefillable_fields/_form.html" %}
+        </native-event>
+        <form data-close-on-submit="false" class="mt-1" id="edit_template_{{ template.id }}" autocomplete="off" action="/templates/{{ template.id }}/preferences" accept-charset="UTF-8" method="post"><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" />
+          <toggle-on-submit data-element-id="form_saved_alert"></toggle-on-submit>
+            <div class="form-control mb-2">
+              <label class="label" for="template_preferences_completed_redirect_url">{{ t('redirect_on_completion_url') }}</label>
+              <input class="base-input" dir="auto" type="url"{% if completed_redirect_url is not none %} value="{{ completed_redirect_url }}"{% endif %} name="template[preferences][completed_redirect_url]" id="template_preferences_completed_redirect_url" />
+            </div>
+              <div class="form-control mb-2 mt-4">
+                <label class="label" for="template_preferences_completed_message_body">{{ t('completion_message') }}</label>
+                <autoresize-textarea>
+                  <textarea class="base-input w-full py-2" dir="auto" name="template[preferences][completed_message][body]" id="template_preferences_completed_message_body">
+{{ completed_message_body }}</textarea>
+                </autoresize-textarea>
+              </div>
+            <div class="flex items-center justify-between py-2.5 px-1 mb-2">
+              <span>
+                {{ t('require_email_2fa_to_open') }}
+              </span>
+              <submit-form data-on="change" class="flex">
+                <input name="template[preferences][require_email_2fa]" type="hidden" value="false" /><input class="toggle" type="checkbox" value="true"{% if require_email_2fa %} checked="checked"{% endif %} name="template[preferences][require_email_2fa]" id="template_preferences_require_email_2fa" />
+              </submit-form>
+            </div>
+          <div class="form-control pt-2">
+            <button name="button" type="submit" class="base-button">{{ buttons.button_title(title=t('save'), disabled_with=t('saving')) }}
+</button>
+            <div class="flex justify-center">
+              <span id="form_saved_alert" class="text-sm invisible font-normal mt-0.5">{{ t('changes_have_been_saved') }}</span>
+            </div>
+          </div>
+</form>      </div>
+    </div>
+    <div class="join join-vertical w-full !rounded-2xl mb-1.5 mt-2.5">
+      <div class="collapse collapse-arrow join-item border border-base-300">
+        <input type="checkbox" name="accordion">
+        <div class="collapse-title text-xl font-medium">
+          {{ t('signature_request_email') }}
+        </div>
+        <div class="collapse-content min-w-0">
+          {% include "templates_preferences/_submitter_invitation_email_form.html" %}
+        </div>
+      </div>
+      {% if show_view_email %}
+        <div class="collapse collapse-arrow join-item border border-base-300">
+          <input type="checkbox" name="accordion">
+          <div class="collapse-title text-xl font-medium">
+            {{ t('view_documents_email') }}
+          </div>
+          <div class="collapse-content">
+            {% include "templates_preferences/_submitter_view_invitation_email_form.html" %}
+          </div>
+        </div>
+      {% endif %}
+      <div class="collapse collapse-arrow join-item border border-base-300">
+        <input type="checkbox" name="accordion">
+        <div class="collapse-title text-xl font-medium">
+          {{ t('documents_copy_email') }}
+        </div>
+        <div class="collapse-content">
+          {% include "templates_preferences/_submitter_documents_copy_email_form.html" %}
+        </div>
+      </div>
+      <div class="collapse collapse-arrow join-item border border-base-300">
+        <input type="checkbox" name="accordion">
+        <div class="collapse-title text-xl font-medium">
+          {{ t('completed_notification_email') }}
+        </div>
+        <div class="collapse-content">
+          {% include "templates_preferences/_submitter_completed_email_form.html" %}
+        </div>
+      </div>
+    </div>
+  </div>
+  {% if show_recipients %}
+    <div id="recipients" class="hidden mt-2 mb-4 px-5 pt-1 pb-2">
+      <native-event data-on="submit" data-name="template-builder:update" class="block">
+        {% include "templates_preferences/_recipients.html" %}
+      </native-event>
+    </div>
+  {% endif %}
+  {% if show_api %}
+    <div id="api" class="hidden mt-2 mb-4 px-5">
+      <div>
+        <label class="text-sm font-semibold" for="template_id">
+          {{ t('template_id') }}
+        </label>
+        <div class="flex gap-2 mb-4 mt-2">
+          <input id="template_id" type="text" value="{{ template.id }}" class="base-input w-full" autocomplete="off" readonly>
+          {{ clip.clipboard_copy(template.id, t('copy'), t('copied')) }}
+        </div>
+      </div>
+      <div>
+        <label class="text-sm font-semibold" for="embedding_url">
+          {{ t('embedding_url') }}
+        </label>
+        <div class="flex gap-2 mb-4 mt-2">
+          <form data-close-on-submit="false" class="w-full mt-1" id="shared_link_form" autocomplete="off" action="/templates/{{ template.id }}/share_link" accept-charset="UTF-8" method="post"><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" />
+            <div class="flex gap-2">
+              <input id="embedding_url" type="text" value="{{ template.start_form_url }}" class="base-input w-full" autocomplete="off" readonly>
+              <check-on-click data-element-id="template_shared_link">
+                {{ clip.clipboard_copy(template.start_form_url, t('copy'), t('copied')) }}
+              </check-on-click>
+            </div>
+            <div class="flex items-center justify-between gap-1 pt-3">
+              <span>{{ t('enable_shared_link') }}</span>
+              <submit-form data-on="change" class="flex">
+                <input name="template[shared_link]" type="hidden" value="false" /><input class="toggle" type="checkbox" value="true"{% if template.shared_link %} checked="checked"{% endif %} name="template[shared_link]" id="template_shared_link" />
+              </submit-form>
+            </div>
+</form>        </div>
+      </div>
+      {% include "templates_code_modal/_placeholder.html" %}
+      {% include "templates/_embedding.html" %}
+      {% if sharing.can_manage %}
+        <form data-close-on-submit="false" class="mt-1" action="/template_sharings_testing" accept-charset="UTF-8" method="post"><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" />
+          <input value="{{ template.id }}" type="hidden" name="template_id" id="template_id" />
+          <div class="flex items-center justify-between">
+            <span>
+              {{ t('share_template_with_test_mode') }}
+            </span>
+            <submit-form data-on="change" class="flex">
+              <input name="value" type="hidden" value="0" /><input class="toggle" type="checkbox" value="1"{% if sharing.checked %} checked="checked"{% endif %} name="value" id="value" />
+            </submit-form>
+          </div>
+</form>        <div class="mb-4">
+        </div>
+      {% endif %}
+    </div>
+  {% endif %}

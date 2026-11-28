@@ -1,0 +1,131 @@
+{#- Port of app/views/templates_preferences/_recipients.html.erb with its default locals
+    (`close_on_submit`, `with_toggles` and `with_submission_requester` unset). Locals:
+    `template`, `recipients` (see `settings::recipients`). -#}
+{%- import "shared/_button_title.html" as buttons -%}
+{%- set r = recipients -%}
+{% macro order_options(ordinals, selected) -%}
+{% for o in ordinals %}<option {% if (loop.index0 | string) == (selected | string) %}selected="selected" {% endif %}value="{{ loop.index0 }}">{{ o }}</option>{% if not loop.last %}
+{% endif %}{% endfor %}
+{%- endmacro %}
+<form data-close-on-submit="true" class="mt-1" id="submitters_form" autocomplete="off" action="/templates/{{ template.id }}/recipients" accept-charset="UTF-8" method="post"><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" />
+  <div class="space-y-3 divide-y">
+    {% for s in r.rows %}
+      <div class="{% if s.index > 0 %}pt-3{% endif %}">
+          <input type="hidden" value="{{ s.uuid }}" name="template[submitters][{{ s.index }}][uuid]" id="template_submitters_{{ s.index }}_uuid" />
+          <div class="form-control">
+            <div class="flex justify-between">
+              <input class="w-full outline-none border-transparent focus:border-transparent focus:ring-0 bg-base-100 px-1 peer mb-2" autocomplete="off" placeholder="{{ r.ordinals[s.index] }} Party" required="required" type="text" value="{{ s.name }}" name="template[submitters][{{ s.index }}][name]" id="template_submitters_{{ s.index }}_name" />
+              {% if r.count > 2 %}
+                <div id="order_{{ s.uuid }}" class="mr-0.5">
+                  {% if r.is_order_set %}
+                    <select class="select select-xs text-sm input-bordered bg-white pl-3.5" name="template[submitters][{{ s.index }}][order]" id="template_submitters_{{ s.index }}_order">{{ order_options(r.ordinals, s.selected_order) }}</select>
+                  {% elif s.index == 0 %}
+                    <mount-on-click data-template-id="order_fields" class="link whitespace-nowrap text-sm mt-1 mr-1 block">
+                      {{ t('edit_order') }}
+                    </mount-on-click>
+                  {% elif s.is_viewer_row %}
+                    <span class="inline-flex items-center justify-center h-6 px-2 rounded-full bg-base-200 text-base-content text-xs font-medium normal-case whitespace-nowrap">{{ t('view_only') }}</span>
+                  {% endif %}
+                </div>
+              {% endif %}
+            </div>
+            {% if r.count == 2 %}
+              <input name="template[submitters][{{ s.index }}][email]"{% if s.email %} value="{{ s.email }}"{% endif %} type="email" multiple="multiple" autocomplete="off" placeholder="{{ t('default_email') }}" id="{{ s.email_field_uuid }}"{% if s.is_requester_truthy or s.invite_by or s.optional_invite_by or s.invite_via_field %} disabled="disabled"{% endif %} class="base-input w-full {% if s.invite_by or s.optional_invite_by or s.invite_via_field %}hidden{% endif %}">
+              {% if s.index == 1 %}
+                <disable-hidden id="{{ s.selector_uuid }}" class="{% if not (s.invite_by or s.optional_invite_by or s.invite_via_field) %}hidden{% endif %}">
+                  <toggle-attribute data-target-id="{{ s.selector_uuid2 }}" data-class-name="hidden" data-value="invite_via_field">
+                    <select class="base-select" name="template[submitters][{{ s.index }}][option]" id="template_submitters_{{ s.index }}_option">{% for o in s.choices_invite %}<option {% if o.value == s.option %}selected="selected" {% endif %}value="{{ o.value }}">{{ o.text }}</option>{% if not loop.last %}
+{% endif %}{% endfor %}</select>
+                  </toggle-attribute>
+                  {% if s.invite_fields %}
+                    <disable-hidden id="{{ s.selector_uuid2 }}" class="mt-2 {% if not s.invite_via_field %}hidden{% endif %}">
+                      <select name="template[submitters][{{ s.index }}][invite_via_field_uuid]" id="template_submitters_{{ s.index }}_invite_via_field_uuid" class="base-select mt-3"><option value="">{{ t('select_field') }}</option>{% for f in s.invite_fields %}<option {% if f.uuid == s.invite_via_field_uuid %}selected="selected" {% endif %}value="{{ f.uuid }}">{{ f.name }}</option>{% if not loop.last %}
+{% endif %}{% endfor %}</select>
+                    </disable-hidden>
+                  {% endif %}
+                </disable-hidden>
+              {% endif %}
+            {% else %}
+              <toggle-attribute data-target-id="{{ s.email_field_uuid }}" data-class-name="hidden" data-value="email">
+                <toggle-attribute data-target-id="{{ s.selector_uuid }}" data-class-name="hidden" data-value="invite_via_field">
+                  <select class="base-select mb-3" name="template[submitters][{{ s.index }}][option]" id="template_submitters_{{ s.index }}_option">{% for o in s.choices %}<option {% if o.value == s.option %}selected="selected" {% endif %}value="{{ o.value }}">{{ o.text }}</option>{% if not loop.last %}
+{% endif %}{% endfor %}</select>
+                </toggle-attribute>
+              </toggle-attribute>
+              <input name="template[submitters][{{ s.index }}][email]" type="email"{% if s.email %} value="{{ s.email }}"{% endif %} multiple="multiple" class="base-input {% if s.option != 'email' %}hidden{% endif %}" autocomplete="off" placeholder="{{ t('default_email') }}" id="{{ s.email_field_uuid }}">
+              {% if s.invite_fields %}
+                <disable-hidden id="{{ s.selector_uuid }}" class="{% if s.option != 'invite_via_field' %}hidden{% endif %}">
+                  <select name="template[submitters][{{ s.index }}][invite_via_field_uuid]" id="template_submitters_{{ s.index }}_invite_via_field_uuid" class="base-select" required="required"><option value="">{{ t('select_field') }}</option>{% for f in s.invite_fields %}<option {% if f.uuid == s.invite_via_field_uuid %}selected="selected" {% endif %}value="{{ f.uuid }}">{{ f.name }}</option>{% if not loop.last %}
+{% endif %}{% endfor %}</select>
+                </disable-hidden>
+              {% endif %}
+            {% endif %}
+          </div>
+          {% if r.count == 2 %}
+            <checkbox-group class="mt-3 flex items-center space-x-4">
+              {% if s.index == 0 %}
+                <label class="flex items-center space-x-2 cursor-pointer">
+                  <toggle-attribute data-target-id="{{ s.email_field_uuid }}" class="flex" data-attribute="disabled">
+                    <input name="template[submitters][{{ s.index }}][is_requester]" type="hidden" value="0" /><input class="base-checkbox" type="checkbox" value="1"{% if s.is_requester_checked %} checked="checked"{% endif %} name="template[submitters][{{ s.index }}][is_requester]" id="template_submitters_{{ s.index }}_is_requester" />
+                  </toggle-attribute>
+                  <span class="select-none">
+                    {{ t('submission_requester') }}
+                  </span>
+                </label>
+              {% elif s.index == 1 %}
+                  <toggle-classes data-target-id="{{ s.selector_uuid }}" class="flex" data-classes="hidden" data-action="add">
+                    <toggle-classes data-target-id="{{ s.email_field_uuid }}" class="flex" data-classes="hidden" data-action="remove">
+                      <label class="flex items-center space-x-2 cursor-pointer">
+                        <toggle-attribute data-target-id="{{ s.email_field_uuid }}" class="flex" data-attribute="disabled">
+                          <input name="template[submitters][{{ s.index }}][is_requester]" type="hidden" value="0" /><input class="base-checkbox" type="checkbox" value="1"{% if s.is_requester_checked %} checked="checked"{% endif %} name="template[submitters][{{ s.index }}][is_requester]" id="template_submitters_{{ s.index }}_is_requester" />
+                        </toggle-attribute>
+                        <span class="select-none">
+                          {{ t('submission_requester') }}
+                        </span>
+                      </label>
+                    </toggle-classes>
+                  </toggle-classes>
+                <label class="flex items-center space-x-2 cursor-pointer">
+                  <toggle-attribute data-target-id="{{ s.email_field_uuid }}" class="flex" data-class-name="hidden" data-value="false">
+                    <toggle-attribute data-target-id="{{ s.selector_uuid }}" class="flex" data-class-name="hidden">
+                      <toggle-attribute data-target-id="{{ s.email_field_uuid }}" class="flex" data-attribute="disabled">
+                        <input name="template[submitters][{{ s.index }}][invite_checbox]" type="hidden" value="" /><input class="base-checkbox" type="checkbox" value="true"{% if s.invite_by or s.optional_invite_by or s.invite_via_field %} checked="checked"{% endif %} name="template[submitters][{{ s.index }}][invite_checbox]" id="template_submitters_{{ s.index }}_invite_checbox" />
+                      </toggle-attribute>
+                    </toggle-attribute>
+                  </toggle-attribute>
+                  <span class="select-none">
+                    {{ t('invite_by_name', name=r.first_name) }}
+                  </span>
+                </label>
+              {% endif %}
+            </checkbox-group>
+          {% endif %}
+      </div>
+    {% endfor %}
+  </div>
+</form>{% if not r.enforce_signing_order %}    <form data-close-on-submit="false" class="mt-2" id="edit_template_{{ template.id }}" autocomplete="off" action="/templates/{{ template.id }}/preferences" accept-charset="UTF-8" method="post"><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" />
+      <div class="flex items-center pt-4 mt-4 justify-between border-t w-full">
+        <span>
+          {{ t('enforce_recipients_order') }}
+        </span>
+          <submit-form data-on="change" class="flex">
+            <input name="template[preferences][submitters_order]" type="hidden" value="" /><input class="toggle" type="checkbox" value="preserved"{% if r.submitters_order_checked %} checked="checked"{% endif %} name="template[preferences][submitters_order]" id="template_preferences_submitters_order" />
+          </submit-form>
+      </div>
+</form>{% endif %}<div class="form-control mt-5">
+  <button name="button" type="submit" class="base-button" form="submitters_form">{{ buttons.button_title(title=t('save'), disabled_with=t('updating')) }}
+</button>
+</div>
+{% if r.count > 2 and not r.is_order_set %}
+  <template id="order_fields">
+    {% for o in r.default_orders %}
+      <turbo-stream action="replace" target="order_{{ o.uuid }}">
+        <template>
+          <div id="order_{{ o.uuid }}">
+            <select name="template[submitters][{{ o.index }}][order]" id="template_submitters_{{ o.index }}_order" class="select select-xs text-sm input-bordered bg-white pl-3.5">{{ order_options(r.ordinals, o.order) }}</select>
+          </div>
+        </template>
+      </turbo-stream>
+    {% endfor %}
+  </template>
+{% endif %}

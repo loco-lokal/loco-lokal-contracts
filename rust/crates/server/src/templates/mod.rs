@@ -5,12 +5,14 @@
 //! Not supported yet (422 before anything is stored): ZIP archives, Word documents (Rails
 //! converts them with the closed-source `WordCraft` gem) and uploads from a URL.
 
+pub mod builder;
 pub mod clone_replace;
 pub mod detect_fields;
 pub mod documents;
 mod images;
 pub mod modify;
 pub mod previews;
+pub mod settings;
 pub mod uploads;
 
 use axum::body::Bytes;

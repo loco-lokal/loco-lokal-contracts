@@ -1,11 +1,35 @@
 {#- Port of app/views/submit_form/show.html.erb (Turbo Native, delegation and partial
-    downloads render their buttons, but their endpoints are not ported yet). -#}
+    downloads render their buttons, but their endpoints are not ported yet). `preview` is
+    the banner of app/views/templates_form_preview/show.html.erb, which replaces the
+    signing banner, header and scroll buttons. -#}
 {% extends "layouts/form.html" %}
 {% block content %}
 <div style="max-height: -webkit-fill-available;">
   <div id="scrollbox">
     <div id="sr_only_content"></div>
     <div class="mx-auto block pb-72" style="max-width: 1000px">
+      {% if preview %}
+    <div class="sticky top-0 z-50 bg-base-100 py-2 px-2 flex items-center" style="margin: 0px -8px -16px -8px">
+      <div class="text-xl md:text-3xl font-semibold focus:text-clip" style="width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
+        {{ preview.name }}
+      </div>
+      <div class="flex items-center" style="margin-left: 20px; flex-shrink: 0">
+        {% if preview.submitters | length > 1 %}
+          <form action="/templates/{{ preview.template_id }}/form" method="get" class="mr-3">
+            <submit-form data-on="change">
+              <select name="uuid" class="select base-input text-center font-normal" style="width: 180px; flex-shrink: 0;">
+{% for submitter in preview.submitters %}                  <option value="{{ submitter.uuid }}"{% if submitter.selected %} selected="selected"{% endif %}>
+                    {{ submitter.name }}
+                  </option>{% endfor %}              </select>
+            </submit-form>
+          </form>
+        {% endif %}
+        <a href="/templates/{{ preview.template_id }}/edit" class="base-button" data-turbo-prefetch="false" style="flex-shrink: 0; padding: 0px 24px;">
+          {{ t('exit_preview') }}
+        </a>
+      </div>
+    </div>
+      {% else %}
       {% include "submit_form/_banner.html" %}
       <header id="signing_form_header" class="sticky min-[1230px]:static top-0 z-50 bg-base-100 py-2 px-2 flex items-center md:-mx-[8px]" style="margin-bottom: -16px">
         <h1 class="text-xl md:text-2xl font-medium focus:text-clip" style="width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;">
@@ -117,6 +141,7 @@
           </download-button>
         {% endif %}
       </scroll-buttons>
+      {% endif %}
       {% for document in documents %}
         <div id="document-{{ document.uuid }}">
           <div class="sr_only_content"></div>

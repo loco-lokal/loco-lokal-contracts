@@ -200,7 +200,7 @@ pub(super) fn prompt_password(form_id: &str) -> Response {
 
 /// `load_and_authorize_resource :template`: the template (404 when missing) if the user
 /// may read it and every action in `actions`, else the access-denied redirect.
-pub(super) async fn authorized_template(
+pub(crate) async fn authorized_template(
     state: &AppState,
     auth: &crate::auth::Auth,
     session: &Session,
@@ -221,7 +221,7 @@ pub(super) async fn authorized_template(
 }
 
 /// [`authorized_template`] with `authorize!(:update, @template)`.
-pub(super) async fn editable_template(
+pub(crate) async fn editable_template(
     state: &AppState,
     auth: &crate::auth::Auth,
     session: &Session,

@@ -49,11 +49,21 @@ fn trusted_proxy(ip: IpAddr) -> bool {
     }
 }
 
+/// Rails' redirects of HTML requests have an empty `text/html` body.
 fn redirect(status: StatusCode, location: &str) -> Response {
-    match HeaderValue::from_str(location) {
-        Ok(location) => (status, [(header::LOCATION, location)]).into_response(),
-        Err(_) => (status, [(header::LOCATION, HeaderValue::from_static("/"))]).into_response(),
-    }
+    let location =
+        HeaderValue::from_str(location).unwrap_or_else(|_| HeaderValue::from_static("/"));
+    (
+        status,
+        [
+            (header::LOCATION, location),
+            (
+                header::CONTENT_TYPE,
+                HeaderValue::from_static("text/html; charset=utf-8"),
+            ),
+        ],
+    )
+        .into_response()
 }
 
 /// `redirect_to` (302 Found).

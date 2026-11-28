@@ -1,0 +1,8 @@
+{#- Port of app/views/templates_prefillable_fields/_list.html.erb. Locals: `template`, `prefillable.list`. -#}
+{%- import "shared/_button_title.html" as buttons -%}
+<div id="prefillable_fields_list" class="flex gap-1 px-0.5 mt-2 flex-wrap">
+  {% for f in prefillable.list %}
+    <form data-close-on-submit="false" class="button_to" method="post" action="/templates/{{ template.id }}/prefillable_fields"><button class="badge badge-lg badge-primary space-x-1 pr-3 pl-2" type="submit">{{ buttons.button_title(title=f.title, disabled_with=f.title, icon=svg_icon('x', class='w-4 h-4'), icon_disabled=svg_icon('loader', class='w-4 h-4 animate-spin')) }}
+</button><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" /><input type="hidden" name="field_uuid" value="{{ f.uuid }}" /><input type="hidden" name="prefillable" value="false" /></form>
+  {% endfor %}
+</div>

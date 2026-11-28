@@ -46,6 +46,8 @@ enum Entry {
 #[derive(Clone, Debug, Default)]
 pub struct I18n {
     locales: HashMap<String, HashMap<String, Entry>>,
+    /// Each locale's keys in file order (later files append theirs).
+    order: HashMap<String, Vec<String>>,
 }
 
 impl I18n {
@@ -82,6 +84,9 @@ impl I18n {
         for (locale, entries) in other.locales {
             self.locales.entry(locale).or_default().extend(entries);
         }
+        for (locale, keys) in other.order {
+            self.order.entry(locale).or_default().extend(keys);
+        }
     }
 
     pub fn load(path: &Path) -> Result<Self, I18nError> {
@@ -101,18 +106,21 @@ impl I18n {
         let root = load_yaml(source)?;
 
         let mut locales = HashMap::new();
+        let mut order = HashMap::new();
         if let Yaml::Hash(map) = root {
             for (locale, tree) in map {
                 let Some(locale) = locale.as_str() else {
                     continue;
                 };
                 let mut entries = HashMap::new();
-                flatten(&tree, String::new(), &mut entries);
+                let mut keys = Vec::new();
+                flatten(&tree, String::new(), &mut entries, &mut keys);
                 locales.insert(locale.to_owned(), entries);
+                order.insert(locale.to_owned(), keys);
             }
         }
 
-        Ok(Self { locales })
+        Ok(Self { locales, order })
     }
 
     #[must_use]
@@ -161,6 +169,33 @@ impl I18n {
                 Some(Entry::List(items)) => Some(items.as_slice()),
                 _ => None,
             }
+        })
+    }
+
+    /// `I18n.t(prefix)` for a hash of texts: the `(key, text)` pairs directly under
+    /// `prefix`, in file order, from the first locale in the fallback chain that has any.
+    #[must_use]
+    pub fn section(&self, locale: &str, prefix: &str) -> Option<Vec<(String, String)>> {
+        let start = format!("{prefix}.");
+        fallback_chain(locale).into_iter().find_map(|l| {
+            let entries = self.locales.get(l)?;
+            let mut seen = std::collections::HashSet::new();
+            let pairs: Vec<(String, String)> = self
+                .order
+                .get(l)?
+                .iter()
+                .filter_map(|key| {
+                    let sub = key.strip_prefix(&start)?;
+                    if sub.contains('.') || !seen.insert(sub) {
+                        return None;
+                    }
+                    match entries.get(key) {
+                        Some(Entry::Text(text)) => Some((sub.to_owned(), text.clone())),
+                        _ => None,
+                    }
+                })
+                .collect();
+            (!pairs.is_empty()).then_some(pairs)
         })
     }
 
@@ -431,7 +466,7 @@ fn fallback_chain(locale: &str) -> Vec<&str> {
     chain
 }
 
-fn flatten(value: &Yaml, prefix: String, out: &mut HashMap<String, Entry>) {
+fn flatten(value: &Yaml, prefix: String, out: &mut HashMap<String, Entry>, keys: &mut Vec<String>) {
     match value {
         Yaml::Hash(map) => {
             let merged;
@@ -462,6 +497,7 @@ fn flatten(value: &Yaml, prefix: String, out: &mut HashMap<String, Entry>) {
                     .iter()
                     .filter_map(|(k, v)| Some((k.as_str()?.to_owned(), scalar(v)?)))
                     .collect();
+                keys.push(prefix.clone());
                 out.insert(prefix, Entry::Plural(forms));
                 return;
             }
@@ -473,7 +509,7 @@ fn flatten(value: &Yaml, prefix: String, out: &mut HashMap<String, Entry>) {
                 } else {
                     format!("{prefix}.{k}")
                 };
-                flatten(v, key, out);
+                flatten(v, key, out, keys);
             }
         }
         Yaml::Array(items) => {
@@ -481,10 +517,12 @@ fn flatten(value: &Yaml, prefix: String, out: &mut HashMap<String, Entry>) {
                 .iter()
                 .map(|item| scalar(item).unwrap_or_default())
                 .collect();
+            keys.push(prefix.clone());
             out.insert(prefix, Entry::List(items));
         }
         other => {
             if let Some(text) = scalar(other) {
+                keys.push(prefix.clone());
                 out.insert(prefix, Entry::Text(text));
             }
         }
@@ -543,6 +581,22 @@ de: &de
 de-DE:
   <<: *de
 ";
+
+    #[test]
+    fn sections_keep_file_order_and_fall_back() {
+        let i18n = I18n::parse(
+            "en:\n  tour:\n    zeta: Z\n    alpha: A\n    nested:\n      x: X\n    mid: M\nfr:\n  other: O\n",
+        )
+        .unwrap();
+        let expected = vec![
+            ("zeta".to_owned(), "Z".to_owned()),
+            ("alpha".to_owned(), "A".to_owned()),
+            ("mid".to_owned(), "M".to_owned()),
+        ];
+        assert_eq!(i18n.section("en", "tour"), Some(expected.clone()));
+        assert_eq!(i18n.section("fr-FR", "tour"), Some(expected));
+        assert_eq!(i18n.section("en", "missing"), None);
+    }
 
     #[test]
     fn nested_keys_interpolation_and_fallbacks() {
