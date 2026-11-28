@@ -124,6 +124,37 @@ pub fn router() -> Router<AppState> {
             "/templates/{template_id}/detect_fields",
             post(crate::templates::detect_fields::create),
         )
+        .route("/templates/new", get(crate::templates::builder::new))
+        .route("/templates", post(crate::templates::builder::create))
+        .route(
+            "/templates/{id}",
+            axum::routing::put(crate::templates::builder::update)
+                .patch(crate::templates::builder::update)
+                .delete(crate::templates::builder::destroy),
+        )
+        .route("/templates/{id}/edit", get(crate::templates::builder::edit))
+        .route(
+            "/templates/{id}/recipients",
+            post(crate::templates::builder::recipients),
+        )
+        .route(
+            "/templates/{id}/form",
+            get(crate::templates::builder::form_preview),
+        )
+        .route(
+            "/templates/{template_id}/preferences",
+            get(crate::templates::settings::show)
+                .post(crate::templates::settings::create)
+                .delete(crate::templates::settings::destroy),
+        )
+        .route(
+            "/templates/{template_id}/code_modal",
+            get(crate::templates::settings::code_modal),
+        )
+        .route(
+            "/templates/{template_id}/prefillable_fields",
+            post(crate::templates::settings::prefillable_create),
+        )
         .merge(enterprise_routes())
         .merge(crate::api::router())
         .route("/file/{signed_uuid}/{*filename}", get(crate::files::show))

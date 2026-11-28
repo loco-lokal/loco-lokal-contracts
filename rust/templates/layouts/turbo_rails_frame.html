@@ -1,0 +1,9 @@
+{#- turbo-rails' `turbo_rails/frame` layout, for requests with a `Turbo-Frame` header. -#}
+<html>
+  <head>
+    {{ csrf_meta_tags() }}
+  </head>
+  <body>
+    {% block content %}{% endblock %}
+  </body>
+</html>

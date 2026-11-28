@@ -1,0 +1,23 @@
+{#- Port of app/views/shared/_turbo_modal.html.erb, outside the Hotwire Native apps (their
+    `native-modal` branch is not ported). Use with `{% call modal.turbo_modal(title) %}`;
+    `title` is translated by the caller, `none` for no title row. -#}
+{% macro turbo_modal(title=none, close_after_submit=true) -%}
+  <turbo-frame id="modal">
+    <turbo-modal class="modal modal-open items-start !animate-none overflow-y-auto" data-close-after-submit="{{ close_after_submit | lower }}">
+      <div class="absolute top-0 bottom-0 right-0 left-0" data-action="click:turbo-modal#close"></div>
+      <div class="modal-box pt-4 pb-6 px-6 mt-20 max-h-none">
+        {% if title %}
+          <div class="flex justify-between items-center border-b pb-2 mb-2 font-medium">
+            <span>
+              {{ title }}
+            </span>
+            <a href="#" class="text-xl" data-action="click:turbo-modal#close">&times;</a>
+          </div>
+        {% endif %}
+        <div>
+          {{ caller() }}
+        </div>
+      </div>
+    </turbo-modal>
+  </turbo-frame>
+{%- endmacro %}

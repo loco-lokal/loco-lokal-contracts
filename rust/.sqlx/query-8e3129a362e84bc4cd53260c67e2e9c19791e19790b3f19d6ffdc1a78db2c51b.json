@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n             SELECT 1 FROM template_sharings\n             WHERE template_id = $1 AND account_id IN (\n               SELECT linked_account_id FROM account_linked_accounts\n               WHERE account_id = $2 AND account_type = 'testing')) AS \"e!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "e!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "8e3129a362e84bc4cd53260c67e2e9c19791e19790b3f19d6ffdc1a78db2c51b"
+}

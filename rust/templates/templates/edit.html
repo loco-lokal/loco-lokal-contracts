@@ -1,0 +1,10 @@
+{#- Port of app/views/templates/edit.html.erb (Hotwire Native apps answer 422).
+    `template_data` is `Templates.serialize_for_builder(@template).to_json`. -#}
+{% extends "layouts/plain.html" %}
+{% block content %}
+{% if tour %}
+    <app-tour data-show-tour="{{ tour.show_tour }}" data-type="builder" data-next-page-path="{{ tour.next_page_path }}" data-i18n="{{ tour.i18n }}"></app-tour>
+    <form class="button_to" method="post" action="/user_configs"><button class="hidden" id="start_tour_button" type="submit">/user_configs</button><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" /><input type="hidden" name="user_config[key]" value="show_app_tour" /><input type="hidden" name="user_config[value]" value="true" /></form>
+{% endif %}
+<template-builder data-native-platform="" data-accept-file-types="image/*, application/pdf, application/zip, application/json, {{ document_extensions }}" class="grid" data-template="{{ template_data }}" data-custom-fields="{{ custom_fields }}" data-date-formats="{{ date_formats }}" data-autosave="{{ autosave }}" data-with-sign-yourself-button="{{ with_sign_yourself_button }}" data-with-fields-detection="true" data-with-send-button="{{ with_send_button }}" data-with-revisions-menu="{{ with_revisions_menu }}" data-locale="{{ locale }}" data-show-tour-start-form="{{ show_tour_start_form }}"></template-builder>
+{% endblock %}

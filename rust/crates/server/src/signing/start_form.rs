@@ -165,7 +165,7 @@ const QUERY: &percent_encoding::AsciiSet = &percent_encoding::NON_ALPHANUMERIC
     .remove(b' ');
 
 /// `CGI.escape`: spaces become `+`.
-pub(super) fn cgi_escape(value: &str) -> String {
+pub(crate) fn cgi_escape(value: &str) -> String {
     percent_encoding::utf8_percent_encode(value, QUERY)
         .to_string()
         .replace(' ', "+")

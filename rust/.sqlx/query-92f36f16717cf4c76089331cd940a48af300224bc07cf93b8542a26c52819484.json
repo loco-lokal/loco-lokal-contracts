@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE templates SET submitters = $2, updated_at = (now() AT TIME ZONE 'utc')\n         WHERE id = $1 AND submitters IS DISTINCT FROM $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "92f36f16717cf4c76089331cd940a48af300224bc07cf93b8542a26c52819484"
+}

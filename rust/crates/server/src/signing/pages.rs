@@ -307,6 +307,7 @@ pub async fn show(
         &locale,
         query.signature.as_deref(),
         [prefill_signature, prefill_initials, current_user_data],
+        false,
     )
     .await?;
 
@@ -1093,6 +1094,7 @@ fn merge(target: &mut Value, extra: Value) {
 }
 
 /// The data attributes of `<submission-form>` (`submit_form/_submission_form`).
+#[allow(clippy::too_many_arguments)]
 async fn submission_form_data(
     state: &AppState,
     form: &Form,
@@ -1101,6 +1103,7 @@ async fn submission_form_data(
     locale: &str,
     signature_text: Option<&str>,
     [prefill_signature, prefill_initials, current_user]: [Value; 3],
+    dry_run: bool,
 ) -> Result<Value, AppError> {
     let option_word = form.option_word(state);
     let values = form.all_values();
@@ -1212,8 +1215,13 @@ async fn submission_form_data(
         "prefill_initials": json_or_empty(&prefill_initials),
         "current_user": json_or_empty(&current_user),
         "remember_signature": configs.prefill_signature,
-        "view_token": view_token,
+        "view_token": (!dry_run).then_some(view_token),
         "language": locale.split('-').next().unwrap_or(locale),
+        // The `dry_run`, `expand` and `scroll_padding` locals of the template form
+        // preview; the signing form passes none.
+        "dry_run": dry_run.then_some(true),
+        "expand": dry_run.then_some(false),
+        "scroll_padding": if dry_run { "-120px" } else { "-110px" },
     });
     let attrs = attrs
         .as_object()
@@ -1367,4 +1375,170 @@ pub async fn delegated(
         "submit_form/delegated.html",
         json!({ "time": time }),
     )
+}
+
+/// `TemplatesFormPreviewController#show` (`GET /templates/:id/form`): the signing form of
+/// a template party (`uuid`, else the first), as unsaved records in dry-run mode, under
+/// the preview banner, in the `form` layout.
+pub async fn template_form_preview(
+    state: &AppState,
+    auth: &Auth,
+    session: &Session,
+    headers: &HeaderMap,
+    template: loco_db::templates::Template,
+    uuid: Option<String>,
+    lang: Option<&str>,
+) -> Result<Response, AppError> {
+    use loco_db::{
+        JsonText,
+        submissions::{Submission, Submitter},
+    };
+
+    let template_submitters: Vec<Value> =
+        template.submitters.as_array().cloned().unwrap_or_default();
+    // `params[:uuid] || @template.submitters.first['uuid']`.
+    let Some(uuid) = uuid.or_else(|| {
+        template_submitters.first().map(|s| {
+            s.get("uuid")
+                .map_or_else(String::new, crate::api::create::values::ruby_to_s)
+        })
+    }) else {
+        return Err(AppError::Internal(anyhow::anyhow!(
+            "undefined method '[]' for nil (a template without submitters)"
+        )));
+    };
+    let now = Utc::now().naive_utc();
+    let new_submitter = |id: i64, uuid: String, account_id: i64| Submitter {
+        id,
+        submission_id: 0,
+        uuid,
+        email: None,
+        slug: loco_rails_compat::base58(14),
+        values: JsonText(json!({})),
+        ua: None,
+        ip: None,
+        sent_at: None,
+        opened_at: None,
+        completed_at: None,
+        created_at: now,
+        updated_at: now,
+        name: None,
+        phone: None,
+        external_id: None,
+        preferences: JsonText(json!({})),
+        metadata: JsonText(json!({})),
+        account_id,
+        declined_at: None,
+        timezone: None,
+        template_id: None,
+    };
+    // Negative ids, so that no stored attachments belong to these unsaved submitters.
+    let submitters: Vec<Submitter> = template_submitters
+        .iter()
+        .enumerate()
+        .map(|(index, item)| {
+            new_submitter(
+                -2 - i64::try_from(index).unwrap_or_default(),
+                item.get("uuid")
+                    .map_or_else(String::new, crate::api::create::values::ruby_to_s),
+                0,
+            )
+        })
+        .collect();
+    let submission = Submission {
+        id: 0,
+        template_id: Some(template.id),
+        created_by_user_id: None,
+        archived_at: None,
+        created_at: now,
+        updated_at: now,
+        template_fields: None,
+        template_schema: None,
+        template_submitters: Some(template.submitters.clone()),
+        source: "link".into(),
+        submitters_order: "random".into(),
+        slug: loco_rails_compat::base58(14),
+        preferences: JsonText(json!({})),
+        account_id: auth.account.id,
+        expire_at: None,
+        name: None,
+        variables_schema: None,
+        variables: None,
+        completed_at: None,
+    };
+    let form = Form {
+        submitter: new_submitter(-1, uuid.clone(), auth.account.id),
+        submission,
+        template: Some(template),
+        account: auth.account.clone(),
+        submitters,
+    };
+    let template = form.template.as_ref().expect("set above");
+
+    let Some(documents) = schema_documents(state, &form).await? else {
+        return Ok(crate::api::unprocessable(
+            "Previews of templates with dynamic documents are not supported yet",
+        ));
+    };
+    let locale = locale::app_locale(state, Some(auth), lang);
+    let configs = FormConfigs::load(state, form.account.id).await?;
+    let origin = request_origin(state, headers);
+    let view = ShowView::build(state, &form, &configs, &documents, &origin, &locale).await?;
+    let form_data = submission_form_data(
+        state,
+        &form,
+        &configs,
+        &view,
+        &locale,
+        None,
+        [Value::Null, Value::Null, Value::Null],
+        true,
+    )
+    .await?;
+
+    let description = state.views.t(
+        &form.account.locale,
+        "account_name_has_invited_you_to_fill_and_sign_documents_online_effortlessly_with_a_secure_fast_and_user_friendly_digital_document_signing_solution",
+        &[("account_name", form.account.name.clone())],
+    );
+    let viewer = form.viewer();
+    let preview_submitters: Vec<Value> = template_submitters
+        .iter()
+        .map(|item| {
+            let item_uuid = item.get("uuid").map_or_else(String::new, crate::api::create::values::ruby_to_s);
+            json!({
+                "uuid": item_uuid,
+                "name": item.get("name").map_or_else(String::new, crate::api::create::values::ruby_to_s),
+                "selected": item_uuid == uuid,
+            })
+        })
+        .collect();
+    Page::new(state, session, &locale)
+        .auth(Some(auth))
+        .with(json!({
+            "html_title": format!("{} | Loco Lokal", title(&form)),
+            "html_description": description,
+            "robots_noindex": true,
+            "preview": {
+                "name": template.name,
+                "template_id": template.id,
+                "submitters": preview_submitters,
+            },
+            "form_title": title(&form),
+            "with_decline": configs.with_decline && !viewer,
+            "with_delegate": configs.with_delegate && !viewer,
+            "with_partial_download": configs.with_partial_download,
+            "decline_modal_id": uuid::Uuid::new_v4().to_string(),
+            "delegate_modal_id": uuid::Uuid::new_v4().to_string(),
+            "slug": form.submitter.slug,
+            "documents": view.documents,
+            "policy_links_html": configs
+                .policy_links
+                .as_str()
+                .filter(|s| !s.trim().is_empty())
+                .map(crate::markdown::to_html),
+            "form": form_data,
+            "nonce": csp_nonce(),
+        }))
+        .render("submit_form/show.html")
 }

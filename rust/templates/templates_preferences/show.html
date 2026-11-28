@@ -1,0 +1,35 @@
+{#- Port of app/views/templates_preferences/show.html.erb in `shared/turbo_modal_large`
+    (the Hotwire Native `native-modal` branch answers 422). -#}
+{% extends "layouts/plain.html" %}
+{% block content %}
+{% if frame %}
+  <turbo-frame id="modal">
+    <turbo-modal class="modal modal-open items-start !animate-none overflow-y-auto !justify-normal md:!justify-center" data-close-after-submit="true">
+      <div class="absolute top-0 bottom-0 right-0 left-0" data-action="click:turbo-modal#close"></div>
+      <div class="bg-base-100 min-h-screen max-h-screen md:min-h-fit md:mt-3 md:rounded-2xl relative w-full relative overflow-y-auto">
+          <div class="flex justify-between bg-base-100 py-2 px-5 items-center border-b pb-2 font-medium mt-0.5">
+            <span>
+              {{ t('preferences') }}
+            </span>
+            <a href="#" class="text-xl" data-action="click:turbo-modal#close">&times;</a>
+          </div>
+        <div class="w-full md:w-[590px] overflow-y-auto" style="max-height: calc(100vh - 14px - 45px); max-height: calc(100dvh - 14px - 45px)">
+          {% include "templates_preferences/_body.html" %}
+        </div>
+      </div>
+    </turbo-modal>
+  </turbo-frame>
+{% else %}
+    <div class="sticky top-0 z-10 flex justify-between bg-base-100 py-2 px-5 items-center border-b pb-2 font-medium">
+      <span>
+        {{ t('preferences') }}
+      </span>
+      <history-back>
+        <a href="#" class="text-xl block py-2 px-5 -my-2 -mr-5">&times;</a>
+      </history-back>
+    </div>
+  <div class="w-full">
+    {% include "templates_preferences/_body.html" %}
+  </div>
+{% endif %}
+{% endblock %}

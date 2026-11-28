@@ -1,0 +1,18 @@
+{#- Port of app/views/templates_prefillable_fields/_form.html.erb. Locals: `template`, `prefillable`. -#}
+{%- import "shared/_button_title.html" as buttons -%}
+{% if prefillable.select_fields %}
+  <div class="border-b pb-4 mb-4">
+    <form data-close-on-submit="false" action="/templates/{{ template.id }}/prefillable_fields" accept-charset="UTF-8" method="post"><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" />
+      <div class="form-control">
+        <input value="true" type="hidden" name="prefillable" id="prefillable" />
+        <label class="label" for="field_uuid">{{ t('sender_form_fields') }}</label>
+        <div class="join w-full">
+          <select name="field_uuid" id="field_uuid" class="base-select w-full join-item" dir="auto" required="required"><option value="">{{ t('select_field') }}</option>{% for f in prefillable.select_fields %}<option value="{{ f.uuid }}">{{ f.name }}</option>{% if not loop.last %}
+{% endif %}{% endfor %}</select>
+          <button name="button" type="submit" class="base-button join-item !px-6">{{ buttons.button_title(title=t('add'), disabled_with=t('add')) }}
+</button>
+        </div>
+      </div>
+</form>    {% include "templates_prefillable_fields/_list.html" %}
+  </div>
+{% endif %}

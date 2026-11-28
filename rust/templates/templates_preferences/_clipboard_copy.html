@@ -1,0 +1,21 @@
+{#- `render 'shared/clipboard_copy', icon: 'copy', text:, class: 'base-button', icon_class: 'w-6 h-6 text-white', copy_title: t('copy'), copied_title: t('copied')`
+    as a macro; pass translated titles. -#}
+{% macro clipboard_copy(text, copy_title, copied_title) -%}
+<clipboard-copy data-text="{{ text }}" data-copied="{{ copied_title }}">
+  <label id="" class="base-button">
+    <input type="radio" class="peer hidden">
+    <span class="peer-checked:hidden flex items-center space-x-2">
+      {{ svg_icon('copy', class='w-6 h-6 text-white') }}
+      <span class="hidden md:inline">
+        {{ copy_title }}
+      </span>
+    </span>
+    <span class="hidden peer-checked:flex items-center space-x-2">
+      {{ svg_icon('clipboard_copy', class='w-6 h-6 text-white') }}
+      <span class="hidden md:inline">
+        {{ copied_title }}
+      </span>
+    </span>
+  </label>
+</clipboard-copy>
+{%- endmacro %}

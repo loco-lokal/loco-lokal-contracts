@@ -20,6 +20,18 @@ pub enum Rule {
     Objects(&'static [(&'static str, Rule)]),
     /// Either an array of hashes or one hash (`{ key => [rules] }, { key => rules }`).
     ObjectOrObjects(&'static [(&'static str, Rule)]),
+    /// `key: [[...]]` exactly as `Parameters#each_element` applies it: an array keeps its
+    /// hashes, a `fields_for` hash (`{"0" => {...}}`) stays a hash of permitted hashes,
+    /// and any other hash is permitted as one hash.
+    EachElement(&'static [(&'static str, Rule)]),
+}
+
+/// `Parameters#fields_for_style?`: every key an integer and every value a hash.
+fn fields_for_style(map: &Map<String, Value>) -> bool {
+    map.iter().all(|(k, v)| {
+        let digits = k.strip_prefix('-').unwrap_or(k);
+        !digits.is_empty() && digits.chars().all(|c| c.is_ascii_digit()) && v.is_object()
+    })
 }
 
 fn is_scalar(value: &Value) -> bool {
@@ -60,6 +72,24 @@ fn apply(value: &Value, rule: Rule) -> Option<Value> {
                     .collect(),
             )
         }),
+        Rule::EachElement(rules) => match value {
+            Value::Array(items) => Some(Value::Array(
+                items
+                    .iter()
+                    .filter_map(Value::as_object)
+                    .map(|map| Value::Object(permit_map(map, rules)))
+                    .collect(),
+            )),
+            Value::Object(map) if fields_for_style(map) => Some(Value::Object(
+                map.iter()
+                    .filter_map(|(k, v)| {
+                        Some((k.clone(), Value::Object(permit_map(v.as_object()?, rules))))
+                    })
+                    .collect(),
+            )),
+            Value::Object(map) => Some(Value::Object(permit_map(map, rules))),
+            _ => None,
+        },
         Rule::ObjectOrObjects(rules) => {
             apply(value, Rule::Objects(rules)).or_else(|| apply(value, Rule::Object(rules)))
         }

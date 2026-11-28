@@ -219,6 +219,81 @@ pub async fn archive(db: impl PgExecutor<'_>, id: i64) -> Result<NaiveDateTime, 
     .await?)
 }
 
+/// The columns the template builder saves (`TemplatesController#update`), as the JSON
+/// text Active Support writes (`ActiveSupport::JSON.encode`). `None` leaves a column
+/// alone.
+#[derive(Clone, Debug, Default)]
+pub struct BuilderUpdate {
+    pub name: Option<String>,
+    pub schema: Option<String>,
+    pub fields: Option<String>,
+    pub submitters: Option<String>,
+    pub variables_schema: Option<String>,
+}
+
+/// `save!` after `assign_attributes`. Like Active Record's dirty tracking, a column is
+/// written only when it differs from the stored value: serialized JSON columns compare the
+/// encoded text (`changed_in_place?`). Without changes nothing is written, `updated_at`
+/// included. Returns whether a row was updated.
+pub async fn update_builder(
+    db: impl PgExecutor<'_>,
+    id: i64,
+    changes: &BuilderUpdate,
+) -> Result<bool, DbError> {
+    let result = sqlx::query!(
+        r#"UPDATE templates SET
+             name = COALESCE($2, name),
+             schema = COALESCE($3, schema),
+             fields = COALESCE($4, fields),
+             submitters = COALESCE($5, submitters),
+             variables_schema = COALESCE($6, variables_schema),
+             updated_at = (now() AT TIME ZONE 'utc')
+           WHERE id = $1
+             AND (($2::varchar IS NOT NULL AND $2 IS DISTINCT FROM name)
+               OR ($3::text IS NOT NULL AND $3 IS DISTINCT FROM schema)
+               OR ($4::text IS NOT NULL AND $4 IS DISTINCT FROM fields)
+               OR ($5::text IS NOT NULL AND $5 IS DISTINCT FROM submitters)
+               OR ($6::text IS NOT NULL AND $6 IS DISTINCT FROM variables_schema))"#,
+        id,
+        changes.name,
+        changes.schema,
+        changes.fields,
+        changes.submitters,
+        changes.variables_schema,
+    )
+    .execute(db)
+    .await?;
+    Ok(result.rows_affected() > 0)
+}
+
+/// `template.update!(submitters:)` with `text` as Active Support encodes it, written
+/// (with `updated_at`) only when it differs from the stored text.
+pub async fn write_submitters_json(
+    db: impl PgExecutor<'_>,
+    id: i64,
+    text: &str,
+) -> Result<bool, DbError> {
+    let result = sqlx::query!(
+        "UPDATE templates SET submitters = $2, updated_at = (now() AT TIME ZONE 'utc')
+         WHERE id = $1 AND submitters IS DISTINCT FROM $2",
+        id,
+        text,
+    )
+    .execute(db)
+    .await?;
+    Ok(result.rows_affected() > 0)
+}
+
+/// Whether the template has `template_versions` (`template_versions.exists?`).
+pub async fn has_versions(db: impl PgExecutor<'_>, id: i64) -> Result<bool, DbError> {
+    Ok(sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM template_versions WHERE template_id = $1) AS "e!""#,
+        id
+    )
+    .fetch_one(db)
+    .await?)
+}
+
 /// A new template, e.g. a clone (`Templates::Clone`).
 #[derive(Clone, Debug)]
 pub struct NewTemplate {
@@ -493,6 +568,79 @@ pub async fn find_or_create_folder_by_name(
         }
         None => find_or_create_folder(db, account_id, author_id, &first, None).await,
     }
+}
+
+/// `template.save!` after changing `preferences`, with `text` as Active Support encodes
+/// it (`<`, `>`, `&` escaped). Like Active Record's `changed_in_place?`, only a text that
+/// differs from the stored one is written (with `updated_at`).
+pub async fn write_preferences_json(
+    db: impl PgExecutor<'_>,
+    id: i64,
+    text: &str,
+) -> Result<bool, DbError> {
+    let result = sqlx::query!(
+        "UPDATE templates SET preferences = $2, updated_at = (now() AT TIME ZONE 'utc')
+         WHERE id = $1 AND preferences IS DISTINCT FROM $2",
+        id,
+        text,
+    )
+    .execute(db)
+    .await?;
+    Ok(result.rows_affected() > 0)
+}
+
+/// [`write_preferences_json`] for `fields`.
+pub async fn write_fields_json(
+    db: impl PgExecutor<'_>,
+    id: i64,
+    text: &str,
+) -> Result<bool, DbError> {
+    let result = sqlx::query!(
+        "UPDATE templates SET fields = $2, updated_at = (now() AT TIME ZONE 'utc')
+         WHERE id = $1 AND fields IS DISTINCT FROM $2",
+        id,
+        text,
+    )
+    .execute(db)
+    .await?;
+    Ok(result.rows_affected() > 0)
+}
+
+/// `template.template_sharings.exists?(account_id: account.testing_accounts)`.
+pub async fn shared_with_testing_accounts(
+    db: impl PgExecutor<'_>,
+    template_id: i64,
+    account_id: i64,
+) -> Result<bool, DbError> {
+    Ok(sqlx::query_scalar!(
+        r#"SELECT EXISTS (
+             SELECT 1 FROM template_sharings
+             WHERE template_id = $1 AND account_id IN (
+               SELECT linked_account_id FROM account_linked_accounts
+               WHERE account_id = $2 AND account_type = 'testing')) AS "e!""#,
+        template_id,
+        account_id
+    )
+    .fetch_one(db)
+    .await?)
+}
+
+/// `account.account_configs.exists?(key:, value:)`: `value` as its stored JSON text.
+pub async fn account_config_has_value(
+    db: impl PgExecutor<'_>,
+    account_id: i64,
+    key: &str,
+    value: &str,
+) -> Result<bool, DbError> {
+    Ok(sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM account_configs
+                          WHERE account_id = $1 AND key = $2 AND value = $3) AS "e!""#,
+        account_id,
+        key,
+        value
+    )
+    .fetch_one(db)
+    .await?)
 }
 
 #[cfg(test)]
