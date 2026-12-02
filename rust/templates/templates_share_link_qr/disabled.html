@@ -1,0 +1,17 @@
+{#- Port of app/views/templates_share_link_qr/disabled.html.erb in the `plain` layout.
+    Locals: `template_id`, `can_update`. -#}
+{% extends "layouts/plain.html" %}
+{% import "shared/_button_title.html" as buttons %}
+{% block content %}
+<div class="max-w-md space-y-6 mx-auto px-2 mt-12 mb-4">
+  <p class="text-xl font-semibold text-center">
+    {{ t('share_link_is_currently_disabled') }}
+  </p>
+  {% if can_update %}
+    <toggle-submit class="block">
+      <form class="button_to" method="post" action="/templates/{{ template_id }}/share_link"><button data-turbo="false" class="base-button w-full" type="submit">{{ buttons.button_title(title=t('enable_shared_link'), disabled_with=t('submitting'), icon=svg_icon('lock_open', class='w-6 h-6')) }}
+</button><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" /><input type="hidden" name="redir" value="/templates/{{ template_id }}/share_link_qr" /><input type="hidden" name="template[shared_link]" value="true" /></form>
+    </toggle-submit>
+  {% endif %}
+</div>
+{% endblock %}

@@ -294,6 +294,98 @@ pub async fn has_versions(db: impl PgExecutor<'_>, id: i64) -> Result<bool, DbEr
     .await?)
 }
 
+/// A `template_versions` row with its author's email and name.
+#[derive(Clone, Debug)]
+pub struct TemplateVersion {
+    pub id: i64,
+    pub template_id: i64,
+    pub data: JsonText,
+    pub created_at: NaiveDateTime,
+    pub author_email: String,
+    pub author_first_name: Option<String>,
+    pub author_last_name: Option<String>,
+}
+
+/// `template.template_versions.order(id: :desc).preload(:author)`.
+pub async fn versions(
+    db: impl PgExecutor<'_>,
+    template_id: i64,
+) -> Result<Vec<TemplateVersion>, DbError> {
+    Ok(sqlx::query_as!(
+        TemplateVersion,
+        r#"SELECT v.id, v.template_id, v.data AS "data: JsonText", v.created_at,
+                  u.email AS author_email, u.first_name AS author_first_name,
+                  u.last_name AS author_last_name
+           FROM template_versions v JOIN users u ON u.id = v.author_id
+           WHERE v.template_id = $1 ORDER BY v.id DESC"#,
+        template_id
+    )
+    .fetch_all(db)
+    .await?)
+}
+
+/// `template.template_versions.find(id)`.
+pub async fn find_version(
+    db: impl PgExecutor<'_>,
+    template_id: i64,
+    id: i64,
+) -> Result<Option<TemplateVersion>, DbError> {
+    Ok(sqlx::query_as!(
+        TemplateVersion,
+        r#"SELECT v.id, v.template_id, v.data AS "data: JsonText", v.created_at,
+                  u.email AS author_email, u.first_name AS author_first_name,
+                  u.last_name AS author_last_name
+           FROM template_versions v JOIN users u ON u.id = v.author_id
+           WHERE v.template_id = $1 AND v.id = $2"#,
+        template_id,
+        id
+    )
+    .fetch_optional(db)
+    .await?)
+}
+
+/// `TemplateVersions.find_or_create_for`: the version with this `sha1`, else a new one
+/// with `data` (its JSON text) in the template's account.
+pub async fn find_or_create_version(
+    db: &PgPool,
+    template_id: i64,
+    author_id: i64,
+    data: &str,
+    sha1: &str,
+) -> Result<i64, DbError> {
+    loop {
+        if let Some(id) = sqlx::query_scalar!(
+            "SELECT id FROM template_versions WHERE template_id = $1 AND sha1 = $2 LIMIT 1",
+            template_id,
+            sha1
+        )
+        .fetch_optional(db)
+        .await?
+        {
+            return Ok(id);
+        }
+        // `rescue ActiveRecord::RecordNotUnique; retry`.
+        if let Some(id) = sqlx::query_scalar!(
+            r#"INSERT INTO template_versions
+                 (template_id, account_id, author_id, data, sha1, created_at, updated_at)
+               SELECT t.id, t.account_id, $2, $3, $4,
+                      (now() AT TIME ZONE 'utc'), (now() AT TIME ZONE 'utc')
+               FROM templates t WHERE t.id = $1
+               ON CONFLICT (template_id, sha1) DO NOTHING
+               RETURNING id"#,
+            template_id,
+            author_id,
+            data,
+            sha1
+        )
+        .fetch_optional(db)
+        .await?
+        {
+            return Ok(id);
+        }
+    }
+}
+
 /// A new template, e.g. a clone (`Templates::Clone`).
 #[derive(Clone, Debug)]
 pub struct NewTemplate {
@@ -568,6 +660,402 @@ pub async fn find_or_create_folder_by_name(
         }
         None => find_or_create_folder(db, account_id, author_id, &first, None).await,
     }
+}
+
+/// `TemplateFolder.accessible_by(ability).find_by(name:, parent_folder_id: nil)`.
+pub async fn find_root_folder_by_name(
+    db: impl PgExecutor<'_>,
+    account_id: i64,
+    name: &str,
+) -> Result<Option<i64>, DbError> {
+    Ok(sqlx::query_scalar!(
+        "SELECT id FROM template_folders
+         WHERE account_id = $1 AND name = $2 AND parent_folder_id IS NULL LIMIT 1",
+        account_id,
+        name
+    )
+    .fetch_optional(db)
+    .await?)
+}
+
+/// `TemplateFoldersAutocompleteController#index`'s query: the account's folders under
+/// `parent_folder_id` (top-level ones for `None`) that hold an active template or have a
+/// subfolder that does (`TemplateFolders.filter_active_folders`), whose name matches the
+/// `ILIKE` pattern, newest first.
+pub async fn autocomplete_folders(
+    db: impl PgExecutor<'_>,
+    account_id: i64,
+    parent_folder_id: Option<i64>,
+    like: Option<&str>,
+    limit: i64,
+) -> Result<Vec<Folder>, DbError> {
+    Ok(sqlx::query_as!(
+        Folder,
+        r#"SELECT f.id AS "id!", f.name AS "name!", f.author_id AS "author_id!",
+                  f.account_id AS "account_id!", f.archived_at, f.parent_folder_id,
+                  CASE WHEN p.id IS NULL THEN f.name ELSE p.name || ' / ' || f.name END
+                    AS "full_name!"
+           FROM template_folders f
+           LEFT JOIN template_folders p ON p.id = f.parent_folder_id
+           WHERE f.account_id = $1 AND f.parent_folder_id IS NOT DISTINCT FROM $2
+             AND (EXISTS (SELECT 1 FROM templates t
+                          WHERE t.account_id = $1 AND t.archived_at IS NULL
+                            AND t.folder_id = f.id)
+                  OR EXISTS (SELECT 1 FROM template_folders s
+                             WHERE s.parent_folder_id = f.id
+                               AND EXISTS (SELECT 1 FROM templates t
+                                           WHERE t.account_id = $1 AND t.archived_at IS NULL
+                                             AND t.folder_id = s.id)))
+             AND ($3::text IS NULL OR LOWER(f.name) ILIKE $3)
+           ORDER BY f.id DESC LIMIT $4"#,
+        account_id,
+        parent_folder_id,
+        like,
+        limit
+    )
+    .fetch_all(db)
+    .await?)
+}
+
+/// `template_folder.update(name:)`.
+pub async fn rename_folder(db: impl PgExecutor<'_>, id: i64, name: &str) -> Result<(), DbError> {
+    sqlx::query!(
+        "UPDATE template_folders SET name = $2, updated_at = (now() AT TIME ZONE 'utc')
+         WHERE id = $1 AND name IS DISTINCT FROM $2",
+        id,
+        name
+    )
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+/// `template.folder = folder; template.save`: written (with `updated_at`) only when the
+/// folder changes.
+pub async fn move_to_folder(
+    db: impl PgExecutor<'_>,
+    id: i64,
+    folder_id: i64,
+) -> Result<(), DbError> {
+    sqlx::query!(
+        "UPDATE templates SET folder_id = $2, updated_at = (now() AT TIME ZONE 'utc')
+         WHERE id = $1 AND folder_id IS DISTINCT FROM $2",
+        id,
+        folder_id
+    )
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+/// `template.update!(archived_at: nil)` (`TemplatesRestoreController`).
+pub async fn unarchive(db: impl PgExecutor<'_>, id: i64) -> Result<(), DbError> {
+    sqlx::query!(
+        "UPDATE templates SET archived_at = NULL, updated_at = (now() AT TIME ZONE 'utc')
+         WHERE id = $1 AND archived_at IS NOT NULL",
+        id
+    )
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+/// `template.update!(shared_link:)` (`TemplatesShareLinkController#create`).
+pub async fn set_shared_link(
+    db: impl PgExecutor<'_>,
+    id: i64,
+    shared_link: bool,
+) -> Result<(), DbError> {
+    sqlx::query!(
+        "UPDATE templates SET shared_link = $2, updated_at = (now() AT TIME ZONE 'utc')
+         WHERE id = $1 AND shared_link IS DISTINCT FROM $2",
+        id,
+        shared_link
+    )
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+/// `TemplateSharing.create!(ability:, account_id:, template_id:)`; fails on the unique
+/// index when the sharing exists, as in Rails.
+pub async fn insert_sharing(
+    db: impl PgExecutor<'_>,
+    template_id: i64,
+    account_id: i64,
+    ability: &str,
+) -> Result<(), DbError> {
+    sqlx::query!(
+        "INSERT INTO template_sharings (template_id, account_id, ability, created_at, updated_at)
+         VALUES ($1, $2, $3, (now() AT TIME ZONE 'utc'), (now() AT TIME ZONE 'utc'))",
+        template_id,
+        account_id,
+        ability
+    )
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+/// `TemplateSharing.find_by(template:, account:)&.destroy!`.
+pub async fn delete_sharing(
+    db: impl PgExecutor<'_>,
+    template_id: i64,
+    account_id: i64,
+) -> Result<(), DbError> {
+    sqlx::query!(
+        "DELETE FROM template_sharings WHERE id = (
+           SELECT id FROM template_sharings WHERE template_id = $1 AND account_id = $2 LIMIT 1)",
+        template_id,
+        account_id
+    )
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+/// A template card of the dashboard lists (`templates/_template`).
+#[derive(Clone, Debug)]
+pub struct ListedTemplate {
+    pub id: i64,
+    pub name: String,
+    pub account_id: i64,
+    pub archived_at: Option<NaiveDateTime>,
+    pub created_at: NaiveDateTime,
+    pub author_email: String,
+    pub author_first_name: Option<String>,
+    pub author_last_name: Option<String>,
+    pub folder_full_name: String,
+    pub has_accesses: bool,
+    /// The number of matching templates (`COUNT(*) OVER ()`).
+    pub total: i64,
+}
+
+/// Filters and order of the dashboard template lists.
+#[derive(Clone, Debug, Default)]
+pub struct ListFilter<'a> {
+    pub account_id: Option<i64>,
+    /// `Templates.shared`: templates shared with these accounts and without accesses.
+    pub shared_with: Option<&'a [i64]>,
+    pub folder_ids: Option<&'a [i64]>,
+    pub archived: bool,
+    /// `Templates.plain_search`: a lowercase `ILIKE` pattern, already escaped.
+    pub name_like: Option<&'a str>,
+    /// `Templates.fulltext_search`: only these ids.
+    pub ids: Option<&'a [i64]>,
+    /// `Templates::Order`: `used_at`, `name`, else newest first.
+    pub order: &'a str,
+    /// The user's account, for `used_at` (its submissions).
+    pub user_account_id: i64,
+}
+
+/// A page of [`ListedTemplate`]s (`pagy(..., limit:)`).
+pub async fn list_cards(
+    db: impl PgExecutor<'_>,
+    filter: &ListFilter<'_>,
+    limit: i64,
+    offset: i64,
+) -> Result<Vec<ListedTemplate>, DbError> {
+    Ok(sqlx::query_as!(
+        ListedTemplate,
+        r#"SELECT t.id, t.name, t.account_id, t.archived_at, t.created_at,
+                  u.email AS author_email, u.first_name AS author_first_name,
+                  u.last_name AS author_last_name,
+                  CASE WHEN p.id IS NULL THEN f.name ELSE p.name || ' / ' || f.name END
+                    AS "folder_full_name!",
+                  EXISTS (SELECT 1 FROM template_accesses a WHERE a.template_id = t.id)
+                    AS "has_accesses!",
+                  COUNT(*) OVER () AS "total!"
+           FROM templates t
+           JOIN users u ON u.id = t.author_id
+           JOIN template_folders f ON f.id = t.folder_id
+           LEFT JOIN template_folders p ON p.id = f.parent_folder_id
+           LEFT JOIN (SELECT template_id, MAX(created_at) AS created_at FROM submissions
+                      WHERE account_id = $8 GROUP BY template_id) s ON s.template_id = t.id
+           WHERE ($1::bigint IS NULL OR t.account_id = $1)
+             AND ($2::bigint[] IS NULL OR (t.id IN (
+                   SELECT sh.template_id FROM template_sharings sh WHERE sh.account_id = ANY($2))
+                 AND NOT EXISTS (SELECT 1 FROM template_accesses a WHERE a.template_id = t.id)))
+             AND ($3::bigint[] IS NULL OR t.folder_id = ANY($3))
+             AND (CASE WHEN $4 THEN t.archived_at IS NOT NULL ELSE t.archived_at IS NULL END)
+             AND ($5::text IS NULL OR LOWER(t.name) ILIKE $5)
+             AND ($6::bigint[] IS NULL OR t.id = ANY($6))
+           ORDER BY
+             CASE WHEN $7 = 'name' THEN t.name END ASC,
+             CASE WHEN $7 = 'used_at' THEN
+               CASE WHEN s.created_at > t.updated_at THEN s.created_at ELSE t.updated_at END
+             END DESC,
+             CASE WHEN $7 NOT IN ('name', 'used_at') THEN t.id END DESC
+           LIMIT $9 OFFSET $10"#,
+        filter.account_id,
+        filter.shared_with,
+        filter.folder_ids,
+        filter.archived,
+        filter.name_like,
+        filter.ids,
+        filter.order,
+        filter.user_account_id,
+        limit,
+        offset,
+    )
+    .fetch_all(db)
+    .await?)
+}
+
+/// The number of templates [`list_cards`] would list.
+pub async fn count_cards(db: impl PgExecutor<'_>, filter: &ListFilter<'_>) -> Result<i64, DbError> {
+    Ok(sqlx::query_scalar!(
+        r#"SELECT COUNT(*) AS "count!" FROM templates t
+           WHERE ($1::bigint IS NULL OR t.account_id = $1)
+             AND ($2::bigint[] IS NULL OR (t.id IN (
+                   SELECT sh.template_id FROM template_sharings sh WHERE sh.account_id = ANY($2))
+                 AND NOT EXISTS (SELECT 1 FROM template_accesses a WHERE a.template_id = t.id)))
+             AND ($3::bigint[] IS NULL OR t.folder_id = ANY($3))
+             AND (CASE WHEN $4 THEN t.archived_at IS NOT NULL ELSE t.archived_at IS NULL END)
+             AND ($5::text IS NULL OR LOWER(t.name) ILIKE $5)
+             AND ($6::bigint[] IS NULL OR t.id = ANY($6))"#,
+        filter.account_id,
+        filter.shared_with,
+        filter.folder_ids,
+        filter.archived,
+        filter.name_like,
+        filter.ids,
+    )
+    .fetch_one(db)
+    .await?)
+}
+
+/// The ids of the templates [`list_cards`] would list.
+pub async fn card_ids(
+    db: impl PgExecutor<'_>,
+    filter: &ListFilter<'_>,
+) -> Result<Vec<i64>, DbError> {
+    Ok(sqlx::query_scalar!(
+        r#"SELECT t.id FROM templates t
+           WHERE ($1::bigint IS NULL OR t.account_id = $1)
+             AND ($2::bigint[] IS NULL OR (t.id IN (
+                   SELECT sh.template_id FROM template_sharings sh WHERE sh.account_id = ANY($2))
+                 AND NOT EXISTS (SELECT 1 FROM template_accesses a WHERE a.template_id = t.id)))
+             AND ($3::bigint[] IS NULL OR t.folder_id = ANY($3))
+             AND (CASE WHEN $4 THEN t.archived_at IS NOT NULL ELSE t.archived_at IS NULL END)
+             AND ($5::text IS NULL OR LOWER(t.name) ILIKE $5)
+             AND ($6::bigint[] IS NULL OR t.id = ANY($6))"#,
+        filter.account_id,
+        filter.shared_with,
+        filter.folder_ids,
+        filter.archived,
+        filter.name_like,
+        filter.ids,
+    )
+    .fetch_all(db)
+    .await?)
+}
+
+/// Whether the account has submissions of these templates that match a search
+/// (`Submissions.search`: the full-text matches `ids`, or submitters whose email, phone or
+/// name match the `ILIKE` pattern), unarchived ones only with `active_only`.
+pub async fn related_submissions_exist(
+    db: impl PgExecutor<'_>,
+    account_id: i64,
+    template_ids: &[i64],
+    active_only: bool,
+    ids: Option<&[i64]>,
+    like: Option<&str>,
+) -> Result<bool, DbError> {
+    Ok(sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM submissions s
+             WHERE s.account_id = $1 AND s.template_id = ANY($2)
+               AND (NOT $3 OR s.archived_at IS NULL)
+               AND ($4::bigint[] IS NULL OR s.id = ANY($4))
+               AND ($5::text IS NULL OR EXISTS (
+                     SELECT 1 FROM submitters sb WHERE sb.submission_id = s.id
+                       AND (LOWER(sb.email) ILIKE $5 OR sb.phone ILIKE $5
+                            OR LOWER(sb.name) ILIKE $5)))) AS "e!""#,
+        account_id,
+        template_ids,
+        active_only,
+        ids,
+        like,
+    )
+    .fetch_one(db)
+    .await?)
+}
+
+/// `template_folder.subfolders` that hold an active template of the account
+/// (`TemplateFoldersController#filter_folders`), matching the `ILIKE` pattern, in
+/// `TemplateFolders.sort` order (`used_at`, `name`, else newest first).
+pub async fn listed_subfolders(
+    db: impl PgExecutor<'_>,
+    parent_id: i64,
+    account_id: i64,
+    like: Option<&str>,
+    order: &str,
+) -> Result<Vec<Folder>, DbError> {
+    Ok(sqlx::query_as!(
+        Folder,
+        r#"SELECT f.id AS "id!", f.name AS "name!", f.author_id AS "author_id!",
+                  f.account_id AS "account_id!", f.archived_at, f.parent_folder_id,
+                  CASE WHEN p.id IS NULL THEN f.name ELSE p.name || ' / ' || f.name END
+                    AS "full_name!"
+           FROM template_folders f
+           LEFT JOIN template_folders p ON p.id = f.parent_folder_id
+           LEFT JOIN (SELECT t.folder_id, MAX(t.updated_at) AS updated_at_max,
+                             MAX(sb.created_at) AS submission_created_at_max
+                      FROM templates t LEFT JOIN submissions sb ON sb.template_id = t.id
+                      WHERE t.account_id = $2 GROUP BY t.folder_id) u ON u.folder_id = f.id
+           WHERE f.parent_folder_id = $1
+             AND f.id IN (SELECT t.folder_id FROM templates t
+                          WHERE t.account_id = $2 AND t.archived_at IS NULL)
+             AND ($3::text IS NULL OR LOWER(f.name) ILIKE $3)
+           ORDER BY
+             CASE WHEN $4 = 'name' THEN f.name END ASC,
+             CASE WHEN $4 = 'used_at' THEN
+               CASE WHEN u.submission_created_at_max > u.updated_at_max
+                    THEN u.submission_created_at_max ELSE u.updated_at_max END
+             END DESC,
+             CASE WHEN $4 NOT IN ('name', 'used_at') THEN f.id END DESC"#,
+        parent_id,
+        account_id,
+        like,
+        order,
+    )
+    .fetch_all(db)
+    .await?)
+}
+
+/// Whether the shared templates include archived ones (`@templates.archived.exists?`).
+pub async fn shared_archived_exists(
+    db: impl PgExecutor<'_>,
+    shared_with: &[i64],
+) -> Result<bool, DbError> {
+    Ok(sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM templates t
+             WHERE t.archived_at IS NOT NULL
+               AND t.id IN (SELECT sh.template_id FROM template_sharings sh
+                            WHERE sh.account_id = ANY($1))
+               AND NOT EXISTS (SELECT 1 FROM template_accesses a WHERE a.template_id = t.id))
+           AS "e!""#,
+        shared_with
+    )
+    .fetch_one(db)
+    .await?)
+}
+
+/// Ids of the template's `template_sharings` with their abilities, for many templates.
+pub async fn sharings_of(
+    db: impl PgExecutor<'_>,
+    template_ids: &[i64],
+) -> Result<Vec<(i64, i64, String)>, DbError> {
+    Ok(sqlx::query!(
+        "SELECT template_id, account_id, ability FROM template_sharings
+         WHERE template_id = ANY($1) ORDER BY id",
+        template_ids
+    )
+    .fetch_all(db)
+    .await?
+    .into_iter()
+    .map(|r| (r.template_id, r.account_id, r.ability))
+    .collect())
 }
 
 /// `template.save!` after changing `preferences`, with `text` as Active Support encodes

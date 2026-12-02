@@ -1,0 +1,66 @@
+{#- Port of app/views/template_folders/show.html.erb (outside the Hotwire Native apps). The
+    "related submissions" branch (a search without matching templates) answers 422. -#}
+{% extends "layouts/application.html" %}
+{% block content %}
+  <div>
+    <a class="flex items-center" href="{{ back_path }}">
+      {{ svg_icon('chevron_left', class='w-5 h-5') }}
+      <span style="margin-left: 3px">{{ back_name if back_name else t('home') }}</span>
+</a>  </div>
+<dashboard-dropzone>
+  <form id="{{ dropzone_form_id }}" class="hidden" data-target="dashboard-dropzone.form" enctype="multipart/form-data" action="" accept-charset="UTF-8" method="post"><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" />
+    <input name="form_id" value="{{ dropzone_form_id }}">
+    <input name="folder_name" value="{{ folder.full_name }}">
+    <button type="submit"></button>
+    <input id="dashboard_dropzone_input" name="files[]" type="file" multiple>
+</form>  <div class="group/header relative flex justify-between items-center w-full mb-4">
+      {% with style = 'height: 137px' %}{% include "templates/_dashboard_dropzone.html" %}{% endwith %}
+      {% if not folder.parent_folder_id %}
+        {% with style = 'height: 137px' %}{% include "templates/_dashboard_folder_dropzone.html" %}{% endwith %}
+      {% endif %}
+      <h1 class="text-2xl truncate md:text-3xl font-bold flex items-center flex-grow min-w-0 space-x-2 md:flex max-md:group-has-[search-input:focus-within]/header:hidden {% if search.q %}hidden{% endif %}">
+        {{ svg_icon('folder', class='w-9 h-9 flex-shrink-0') }}
+        <span class="peer truncate">
+          {{ folder.name }}
+        </span>
+        {% if folder.full_name != 'Default' %}
+          <span class="opacity-0 hover:opacity-100 peer-hover:opacity-100">
+            <a href="/folders/{{ folder.id }}/edit" data-turbo-frame="modal">
+              {{ svg_icon('pencil', class='w-7 h-7') }}
+            </a>
+          </span>
+        {% endif %}
+      </h1>
+    <div class="flex space-x-2 max-md:has-[search-input:focus-within]:grow {% if search.q %}max-md:grow{% endif %}">
+      {% if search.q or pagy.count > 0 or folders %}
+        {% include "shared/_search_input.html" %}
+      {% endif %}
+        <span class="hidden sm:block">
+          {% with folder_name = folder.full_name %}{% include "templates/_upload_button.html" %}{% endwith %}
+        </span>
+        <open-modal-mobile data-disabled="true" class="flex">
+          <a class="white-button !border gap-2" data-turbo-frame="modal" data-native-modal="medium" href="{{ new_template_path }}">
+            {{ svg_icon('plus', class='w-6 h-6 stroke-2') }}
+            <span class="hidden md:block">{{ t('create') }}</span>
+</a>        </open-modal-mobile>
+    </div>
+  </div>
+  {% if folders %}
+    <div class="grid gap-4 md:grid-cols-3 {% if templates %}mb-6{% endif %}">
+      {% for folder in folders %}{% include "template_folders/_folder.html" %}{% endfor %}
+    </div>
+  {% endif %}
+  {% if pagy.count > 0 %}
+    <div class="grid gap-4 md:grid-cols-3">
+      {% for template in templates %}{% include "templates/_template.html" %}{% endfor %}
+    </div>
+    {% with items_name = 'templates' if templates else 'template_folders', right_additional_html = order_select_html, left_additional_html = none %}{% include "shared/_pagination.html" %}{% endwith %}
+  {% elif search.q %}
+    <div class="text-center">
+      <div class="mt-16 text-3xl font-semibold">
+        {{ t('templates_not_found') }}
+      </div>
+    </div>
+  {% endif %}
+</dashboard-dropzone>
+{% endblock %}

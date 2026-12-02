@@ -75,6 +75,9 @@ struct Inner {
     data: SessionData,
     /// Flash taken from the stored session for this request's page.
     flash_now: Flash,
+    /// Whether the stored flash was taken (`request.flash` was used). As in Rails, a
+    /// request that neither reads nor sets the flash leaves it for the next one.
+    flash_loaded: bool,
     dirty: bool,
     /// Issue a new token (sign-in, sign-out), dropping the old row.
     renew: bool,
@@ -83,6 +86,26 @@ struct Inner {
 /// The current request's session. Cloning shares it.
 #[derive(Clone)]
 pub struct Session(Arc<Mutex<Inner>>);
+
+impl Inner {
+    /// Loads the flash: what an earlier request set is shown now and then dropped.
+    fn load_flash(&mut self) {
+        if self.flash_loaded {
+            return;
+        }
+        self.flash_loaded = true;
+        let stored = std::mem::take(&mut self.data.flash);
+        if !stored.is_empty() {
+            self.dirty = true;
+        }
+        if self.flash_now.notice.is_none() {
+            self.flash_now.notice = stored.notice;
+        }
+        if self.flash_now.alert.is_none() {
+            self.flash_now.alert = stored.alert;
+        }
+    }
+}
 
 impl Session {
     fn lock(&self) -> MutexGuard<'_, Inner> {
@@ -174,30 +197,38 @@ impl Session {
     /// Flash for the next page (`redirect_to ..., notice:`).
     pub fn flash_notice(&self, message: impl Into<String>) {
         let mut inner = self.lock();
+        inner.load_flash();
         inner.data.flash.notice = Some(message.into());
         inner.dirty = true;
     }
 
     pub fn flash_alert(&self, message: impl Into<String>) {
         let mut inner = self.lock();
+        inner.load_flash();
         inner.data.flash.alert = Some(message.into());
         inner.dirty = true;
     }
 
     /// Flash for the page rendered by this request (`flash.now`).
     pub fn flash_now_alert(&self, message: impl Into<String>) {
-        self.lock().flash_now.alert = Some(message.into());
+        let mut inner = self.lock();
+        inner.load_flash();
+        inner.flash_now.alert = Some(message.into());
     }
 
     pub fn flash_now_notice(&self, message: impl Into<String>) {
-        self.lock().flash_now.notice = Some(message.into());
+        let mut inner = self.lock();
+        inner.load_flash();
+        inner.flash_now.notice = Some(message.into());
     }
 
     /// The flash to render on this page: what an earlier request set, plus `flash.now`.
     /// Flash set during this request for the *next* page is kept for it.
     #[must_use]
     pub fn flash(&self) -> Flash {
-        self.lock().flash_now.clone()
+        let mut inner = self.lock();
+        inner.load_flash();
+        inner.flash_now.clone()
     }
 
     pub fn set_return_to(&self, path: String) {
@@ -269,7 +300,7 @@ pub async fn session_layer(
         None => None,
     };
 
-    let (loaded_digest, user_id, auth_salt, mut data) = match row {
+    let (loaded_digest, user_id, auth_salt, data) = match row {
         Some(row) => (
             Some(row.id_digest),
             row.user_id,
@@ -279,9 +310,9 @@ pub async fn session_layer(
         None => (None, None, None, SessionData::default()),
     };
 
-    // Flash is shown once: take it out of the stored session for this request.
-    let flash_now = std::mem::take(&mut data.flash);
-    let dirty = !flash_now.is_empty();
+    // Flash is shown once: the first use of it takes it out of the stored session.
+    let flash_now = Flash::default();
+    let dirty = false;
 
     let session = Session(Arc::new(Mutex::new(Inner {
         loaded_digest,
@@ -289,6 +320,7 @@ pub async fn session_layer(
         auth_salt,
         data,
         flash_now,
+        flash_loaded: false,
         dirty,
         renew: false,
     })));

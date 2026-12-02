@@ -17,6 +17,7 @@ pub mod markdown;
 pub mod otp;
 pub mod page;
 pub mod purge;
+pub mod qr;
 pub mod rate_limit;
 pub mod request;
 pub mod routes;

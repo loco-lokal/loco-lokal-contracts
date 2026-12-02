@@ -342,7 +342,7 @@ pub async fn show(
 }
 
 /// `content_security_policy_nonce_generator`: `SecureRandom.base64(16)`.
-pub(super) fn csp_nonce() -> String {
+pub(crate) fn csp_nonce() -> String {
     use base64::Engine as _;
     let mut bytes = [0_u8; 16];
     rand::fill(&mut bytes);

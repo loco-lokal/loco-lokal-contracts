@@ -457,7 +457,7 @@ fn present(value: &Value) -> bool {
 }
 
 /// The locals of `templates_preferences/_recipients`.
-async fn recipients(
+pub(crate) async fn recipients(
     state: &AppState,
     auth: &Auth,
     locale: &str,

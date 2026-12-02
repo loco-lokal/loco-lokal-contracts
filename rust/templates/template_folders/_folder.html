@@ -1,0 +1,15 @@
+{#- Port of app/views/template_folders/_folder.html.erb, for
+    `{% for folder in folders %}{% include %}{% endfor %}`. `folder`: `id`, `name`,
+    `full_name`, `default`, `is_long`. -#}
+{% set icon = 'folder_star' if folder.default else 'folder' %}
+<a href="/folders/{{ folder.id }}" class="flex h-full flex-col justify-between rounded-2xl py-5 px-6 w-full bg-base-200 before:border-2 before:border-base-300 before:border-dashed before:absolute before:left-0 before:right-0 before:top-0 before:bottom-0 before:hidden before:rounded-2xl relative" data-targets="dashboard-dropzone.folderCards" data-full-name="{{ folder.full_name }}" data-native-title="{{ folder.name }}">
+  {% if not folder.is_long %}
+    {{ svg_icon(icon, class='w-6 h-6') }}
+  {% endif %}
+  <div class="text-lg font-semibold mt-1" style="overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: {{ 2 if folder.is_long else 1 }};">
+    {% if folder.is_long %}
+      {{ svg_icon(icon, class='w-6 h-6 inline') }}
+    {% endif %}
+    {{ folder.name }}
+  </div>
+</a>

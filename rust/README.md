@@ -129,6 +129,7 @@ cd rust/scripts/parity
 ./previews.py                                        # /preview/:signed_key/:page, /templates/:id/preview, documents_page_objects (seeds its own template)
 ./documents.py "$PARITY_TOKEN"                       # documents_modify, GET documents, clone_and_replace: responses, stored rows, rendered PDFs, previews
 ./detect_fields.py                                   # /templates/:id/detect_fields event streams (seeds its own template)
+./folders.py                                         # versions, folders, share link and QR page, test-mode sharing, restore, web clone, folder/archived/shared lists (seeds its own account)
 ```
 
 `documents.py` uses the user and the PDFs of `uploads.py` (with `documents_seed.rb`'s files) and needs Pillow and poppler (`pdftoppm`, `pdftotext`). `DOCUMENTS_KEEP=1` keeps the templates it creates.
@@ -298,6 +299,18 @@ The template builder page and its editing endpoints (issue #14, `templates/build
 
 `builder.py` and `template_settings.py` cover these. Each write runs on one backend, then the template row is restored and the same request runs on the other. The script compares the responses, the stored columns, whether `updated_at` moved, the search entry and the captured webhooks. The new template modal, the builder, the form preview, the code modal and the preferences modal outside a frame answer 422 in the Hotwire Native apps. So do form previews of templates with dynamic documents, and `default_expire_at` values other than `datetime-local` and `YYYY-MM-DD[ HH:MM[:SS]]` strings, which Rails reads with `Time.zone.parse`.
 
+Template versions, folders, sharing and the archive (issue #15):
+
+- `templates/versions.rs` ports `TemplatesVersionsController` and `TemplateVersions`: the builder's revisions menu (index, `show` as `TemplateVersions.serialize`) and `POST`, which finds or creates the `template_versions` row for the current state and answers `head :ok`.
+- `templates/folders.rs` ports `TemplateFoldersController` (`/folders/:id/edit` and renaming with `PUT`/`PATCH`, refused for the default folder), `TemplatesFoldersController` (moving a template into `parent / name`, creating the folders that are missing) and `TemplateFoldersAutocompleteController` (top-level names, `parent / name`, `parent_name=`), with Rails' notices, alerts and redirects.
+- `templates/sharing.rs` ports `TemplatesShareLinkController` (the modal in its states, and `POST` turning the link on or off with `head :ok` or a redirect to `redir`), `TemplatesShareLinkQrController` (the printable QR page for A4 and Letter, and its disabled page) and `TemplateSharingsTestingController` (creating the linked testing account when needed, sharing and unsharing).
+- `qr.rs` ports `rqrcode_core` 2.1.0 and `rqrcode`'s SVG export: the share link QR code is byte for byte Rails' `RQRCode::QRCode.new(url, level: :m).as_svg(viewbox: true)`. `rqrcode_core` picks the mask with its own penalty rules, so QR crates that follow ISO 18004 would pick other masks. `tests/fixtures/qr-golden.json` holds SVGs Rails generated.
+- `templates/clone.rs` ports `TemplatesCloneController` (the clone modal, and `POST` with `Templates::Clone` and `Templates::CloneAttachments`, the `template.created` webhook and the search entry, then the redirect to the builder) and `TemplatesRestoreController` (unarchiving with `template.updated`).
+- `templates/listings.rs` ports `TemplateFoldersController#show` (`/folders/:id`: subfolders and templates, search, ordering by name, last use or creation, the `dashboard_templates_order` cookie, pagination), `TemplatesArchivedController` and `TemplatesSharedController`, with the `templates/_template` cards, `shared/_pagination` and `shared/_search_input`.
+- The flash is taken from the session when a request first reads or sets it, as in Rails, so a request that does neither (such as `head :ok`) leaves it for the next page.
+
+`folders.py` covers these. `folders_seed.rb` creates a user with a known password in an account of its own, templates in nested folders, an archived template with submissions, and a template of another account. Each write runs on Rails, the database is put back, and the same request runs on the Rust server; the script compares the responses, the stored rows and the webhooks. Every endpoint is also checked with another account's records, missing ids and signed out.
+
 These parts return 422 ("not supported yet") or are still missing:
 
 - Field detection with a model other than the v2 one (without an `orig_target_sizes` input), and image documents whose first preview is a JPEG, a grayscale PNG or a 16-bit PNG.
@@ -322,6 +335,9 @@ These parts return 422 ("not supported yet") or are still missing:
 - The template builder itself (`/templates/:id/edit`, where uploads redirect) and MCP's `create_template`.
 - Cropping photographed pages (`GET` and `POST /templates/:id/documents_crop`, `Templates::CreateDocumentCrop`): Rails finds the corners, warps, turns and dewarps with Leptonica, and resizes and decodes with libvips. Both answer 422 once the template and the document are found.
 - `GET /templates/:id/documents` with dynamic documents, and `clone_and_replace` of templates with dynamic documents, answer 422.
+- `/templates/:id/archived` (`TemplatesArchivedSubmissionsController`) answers 422 once the template is found and authorized. It is a variant of the template page (`TemplatesController#show`, with `templates/_title`, `templates/_submission` and the submission filters), which is not ported yet.
+- A search on `/templates/archived` that finds no templates (Rails then lists the matching archived submissions), Turbo infinite scroll of the template lists, and the folder, archive, rename, move, share link and clone pages in the Hotwire Native apps answer 422.
+- Versions and web clones of templates with dynamic documents answer 422.
 
 ## Layout
 

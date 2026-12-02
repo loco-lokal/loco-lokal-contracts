@@ -84,7 +84,7 @@ fn found_url(url: &str) -> Response {
 }
 
 /// `head :ok`.
-fn head_ok() -> Response {
+pub(crate) fn head_ok() -> Response {
     let mut response = StatusCode::OK.into_response();
     response
         .headers_mut()

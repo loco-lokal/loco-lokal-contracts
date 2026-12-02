@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO template_versions\n                 (template_id, account_id, author_id, data, sha1, created_at, updated_at)\n               SELECT t.id, t.account_id, $2, $3, $4,\n                      (now() AT TIME ZONE 'utc'), (now() AT TIME ZONE 'utc')\n               FROM templates t WHERE t.id = $1\n               ON CONFLICT (template_id, sha1) DO NOTHING\n               RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "template_versions",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text",
+        "Varchar"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "03bb7fa82ded7fad451cada404172b59bc46cdff8249f4567682c1b345f183a6"
+}

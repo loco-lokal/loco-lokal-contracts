@@ -1,0 +1,19 @@
+{#- Port of app/views/template_folders/edit.html.erb (outside the Hotwire Native apps).
+    `layout` is the application layout, or turbo-rails' frame layout for `Turbo-Frame`
+    requests. -#}
+{% extends layout %}
+{% import "shared/_turbo_modal.html" as modal %}
+{% import "shared/_button_title.html" as buttons %}
+{% block content %}
+{% call modal.turbo_modal(t('rename_folder')) %}
+  <form data-turbo-frame="_top" class="edit_template_folder" id="edit_template_folder_{{ folder.id }}" autocomplete="off" action="/folders/{{ folder.id }}" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="patch" /><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" />
+    <div class="form-control my-6">
+      <input required="required" placeholder="{{ t('folder_name') }}..." class="base-input w-full" autofocus="autofocus" dir="auto" type="text" value="{{ folder.name }}" name="template_folder[name]" id="template_folder_name" />
+    </div>
+    <div class="form-control">
+      <button name="button" type="submit" class="base-button">{{ buttons.button_title(title=t('rename'), disabled_with=t('saving')) }}
+</button>
+    </div>
+</form>
+{% endcall %}
+{% endblock %}

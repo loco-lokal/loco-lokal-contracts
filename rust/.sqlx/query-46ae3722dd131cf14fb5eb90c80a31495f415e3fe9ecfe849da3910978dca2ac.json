@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE templates SET archived_at = NULL, updated_at = (now() AT TIME ZONE 'utc')\n         WHERE id = $1 AND archived_at IS NOT NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "46ae3722dd131cf14fb5eb90c80a31495f415e3fe9ecfe849da3910978dca2ac"
+}

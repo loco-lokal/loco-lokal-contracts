@@ -155,6 +155,67 @@ pub fn router() -> Router<AppState> {
             "/templates/{template_id}/prefillable_fields",
             post(crate::templates::settings::prefillable_create),
         )
+        .route(
+            "/templates/{template_id}/versions",
+            get(crate::templates::versions::index).post(crate::templates::versions::create),
+        )
+        .route(
+            "/templates/{template_id}/versions/{id}",
+            get(crate::templates::versions::show),
+        )
+        .route(
+            "/templates/{template_id}/folder",
+            axum::routing::put(crate::templates::folders::update_template_folder)
+                .patch(crate::templates::folders::update_template_folder),
+        )
+        .route(
+            "/templates/{template_id}/folder/edit",
+            get(crate::templates::folders::edit_template_folder),
+        )
+        .route(
+            "/folders/{id}",
+            get(crate::templates::listings::folder)
+                .put(crate::templates::folders::update)
+                .patch(crate::templates::folders::update),
+        )
+        .route("/folders/{id}/edit", get(crate::templates::folders::edit))
+        .route(
+            "/templates/archived",
+            get(crate::templates::listings::archived),
+        )
+        .route("/templates/shared", get(crate::templates::listings::shared))
+        .route(
+            "/templates/{template_id}/archived",
+            get(crate::templates::listings::archived_submissions),
+        )
+        .route(
+            "/template_folders_autocomplete",
+            get(crate::templates::folders::autocomplete),
+        )
+        .route(
+            "/template_sharings_testing",
+            post(crate::templates::sharing::testing),
+        )
+        .route(
+            "/templates/{template_id}/share_link",
+            get(crate::templates::sharing::show).post(crate::templates::sharing::create),
+        )
+        .route(
+            "/templates/{template_id}/share_link_qr",
+            get(crate::templates::sharing::qr),
+        )
+        .route(
+            "/templates/{template_id}/restore",
+            post(crate::templates::clone::restore),
+        )
+        .route(
+            "/templates/{template_id}/clone",
+            post(crate::templates::clone::create),
+        )
+        .route(
+            "/templates/{template_id}/clone/new",
+            get(crate::templates::clone::new),
+        )
         .merge(enterprise_routes())
         .merge(crate::api::router())
         .route("/file/{signed_uuid}/{*filename}", get(crate::files::show))

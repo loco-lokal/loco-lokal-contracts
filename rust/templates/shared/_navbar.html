@@ -36,7 +36,7 @@
             <form class="w-full py-1" action="/testing_account" accept-charset="UTF-8" method="post">{% if testing_account %}<input type="hidden" name="_method" value="delete" />{% endif %}<input type="hidden" name="authenticity_token" value="{{ csrf_token }}" />
               <label class="flex items-center pl-6 pr-4 py-2 border-y border-base-300 -ml-2 -mr-2" for="testing_toggle">
                 <submit-form data-on="change" class="flex">
-                  <input name="testing_toggle" type="hidden" value="0" /><input class="toggle" {% if testing_account %}checked="checked" {% endif %}style="height: 0.885rem; width: 1.35rem; --handleoffset: 0.395rem; margin-left: -2px; margin-right: 8px" type="checkbox" value="1" name="testing_toggle" id="testing_toggle" />
+                  <input name="testing_toggle" type="hidden" value="0" /><input class="toggle" style="height: 0.885rem; width: 1.35rem; --handleoffset: 0.395rem; margin-left: -2px; margin-right: 8px" type="checkbox" value="1" {% if testing_account %}checked="checked" {% endif %}name="testing_toggle" id="testing_toggle" />
                 </submit-form>
                 <span class="whitespace-nowrap">
                   {{ t('test_mode') }}

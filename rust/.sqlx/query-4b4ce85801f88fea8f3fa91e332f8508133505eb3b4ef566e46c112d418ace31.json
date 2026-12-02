@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO accounts (name, timezone, locale, uuid, archived_at, created_at, updated_at)\n         SELECT 'Testing - ' || name, timezone, locale, $2, archived_at,\n                now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'\n         FROM accounts WHERE id = $1\n         RETURNING id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "accounts",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Varchar"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "4b4ce85801f88fea8f3fa91e332f8508133505eb3b4ef566e46c112d418ace31"
+}

@@ -1,13 +1,18 @@
-{#- Port of app/views/templates_preferences/_recipients.html.erb with its default locals
-    (`close_on_submit`, `with_toggles` and `with_submission_requester` unset). Locals:
-    `template`, `recipients` (see `settings::recipients`). -#}
+{#- Port of app/views/templates_preferences/_recipients.html.erb. Locals: `template`,
+    `recipients` (see `settings::recipients`), and optionally `close_on_submit`,
+    `with_toggles` and `with_submission_requester` (`false` turns them off). -#}
 {%- import "shared/_button_title.html" as buttons -%}
 {%- set r = recipients -%}
+{%- set close_on_submit = close_on_submit is not defined or close_on_submit != false -%}
+{%- set with_requester = with_submission_requester is not defined or with_submission_requester != false -%}
 {% macro order_options(ordinals, selected) -%}
 {% for o in ordinals %}<option {% if (loop.index0 | string) == (selected | string) %}selected="selected" {% endif %}value="{{ loop.index0 }}">{{ o }}</option>{% if not loop.last %}
 {% endif %}{% endfor %}
 {%- endmacro %}
-<form data-close-on-submit="true" class="mt-1" id="submitters_form" autocomplete="off" action="/templates/{{ template.id }}/recipients" accept-charset="UTF-8" method="post"><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" />
+<form data-close-on-submit="{{ close_on_submit | lower }}" class="mt-1" id="submitters_form" autocomplete="off" action="/templates/{{ template.id }}/recipients" accept-charset="UTF-8" method="post"><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" />
+  {% if not close_on_submit %}
+    <toggle-on-submit data-element-id="form_saved_alert"></toggle-on-submit>
+  {% endif %}
   <div class="space-y-3 divide-y">
     {% for s in r.rows %}
       <div class="{% if s.index > 0 %}pt-3{% endif %}">
@@ -48,7 +53,7 @@
             {% else %}
               <toggle-attribute data-target-id="{{ s.email_field_uuid }}" data-class-name="hidden" data-value="email">
                 <toggle-attribute data-target-id="{{ s.selector_uuid }}" data-class-name="hidden" data-value="invite_via_field">
-                  <select class="base-select mb-3" name="template[submitters][{{ s.index }}][option]" id="template_submitters_{{ s.index }}_option">{% for o in s.choices %}<option {% if o.value == s.option %}selected="selected" {% endif %}value="{{ o.value }}">{{ o.text }}</option>{% if not loop.last %}
+                  <select class="base-select mb-3" name="template[submitters][{{ s.index }}][option]" id="template_submitters_{{ s.index }}_option">{% for o in s.choices if with_requester or o.value != 'is_requester' %}<option {% if o.value == s.option %}selected="selected" {% endif %}value="{{ o.value }}">{{ o.text }}</option>{% if not loop.last %}
 {% endif %}{% endfor %}</select>
                 </toggle-attribute>
               </toggle-attribute>
@@ -63,7 +68,7 @@
           </div>
           {% if r.count == 2 %}
             <checkbox-group class="mt-3 flex items-center space-x-4">
-              {% if s.index == 0 %}
+              {% if s.index == 0 and with_requester %}
                 <label class="flex items-center space-x-2 cursor-pointer">
                   <toggle-attribute data-target-id="{{ s.email_field_uuid }}" class="flex" data-attribute="disabled">
                     <input name="template[submitters][{{ s.index }}][is_requester]" type="hidden" value="0" /><input class="base-checkbox" type="checkbox" value="1"{% if s.is_requester_checked %} checked="checked"{% endif %} name="template[submitters][{{ s.index }}][is_requester]" id="template_submitters_{{ s.index }}_is_requester" />
@@ -73,6 +78,7 @@
                   </span>
                 </label>
               {% elif s.index == 1 %}
+                {% if with_requester %}
                   <toggle-classes data-target-id="{{ s.selector_uuid }}" class="flex" data-classes="hidden" data-action="add">
                     <toggle-classes data-target-id="{{ s.email_field_uuid }}" class="flex" data-classes="hidden" data-action="remove">
                       <label class="flex items-center space-x-2 cursor-pointer">
@@ -85,6 +91,7 @@
                       </label>
                     </toggle-classes>
                   </toggle-classes>
+                {% endif %}
                 <label class="flex items-center space-x-2 cursor-pointer">
                   <toggle-attribute data-target-id="{{ s.email_field_uuid }}" class="flex" data-class-name="hidden" data-value="false">
                     <toggle-attribute data-target-id="{{ s.selector_uuid }}" class="flex" data-class-name="hidden">
@@ -103,7 +110,7 @@
       </div>
     {% endfor %}
   </div>
-</form>{% if not r.enforce_signing_order %}    <form data-close-on-submit="false" class="mt-2" id="edit_template_{{ template.id }}" autocomplete="off" action="/templates/{{ template.id }}/preferences" accept-charset="UTF-8" method="post"><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" />
+</form>{% if (with_toggles is not defined or with_toggles != false) and not r.enforce_signing_order %}    <form data-close-on-submit="false" class="mt-2" id="edit_template_{{ template.id }}" autocomplete="off" action="/templates/{{ template.id }}/preferences" accept-charset="UTF-8" method="post"><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" />
       <div class="flex items-center pt-4 mt-4 justify-between border-t w-full">
         <span>
           {{ t('enforce_recipients_order') }}
@@ -115,6 +122,11 @@
 </form>{% endif %}<div class="form-control mt-5">
   <button name="button" type="submit" class="base-button" form="submitters_form">{{ buttons.button_title(title=t('save'), disabled_with=t('updating')) }}
 </button>
+  {% if not close_on_submit %}
+    <div class="flex justify-center">
+      <span id="form_saved_alert" class="text-sm invisible font-normal mt-0.5">{{ t('changes_have_been_saved') }}</span>
+    </div>
+  {% endif %}
 </div>
 {% if r.count > 2 and not r.is_order_set %}
   <template id="order_fields">

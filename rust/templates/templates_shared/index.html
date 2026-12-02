@@ -1,0 +1,49 @@
+{#- Port of app/views/templates_shared/index.html.erb (outside the Hotwire Native apps).
+    The "related submissions" branch answers 422. -#}
+{% extends "layouts/application.html" %}
+{% block content %}
+  <div>
+    <a class="flex items-center mb-1 md:mb-0" href="{{ '/templates/shared' if is_archived else '/' }}">
+      {{ svg_icon('chevron_left', class='w-5 h-5') }}
+      <span style="margin-left: 3px">{{ t('back_to_active') if is_archived else t('home') }}</span>
+</a>  </div>
+<div class="group/header relative flex justify-between items-center w-full mb-4">
+    <h1 class="text-2xl truncate md:text-3xl font-bold flex items-center flex-grow min-w-0 space-x-2 md:flex max-md:group-has-[search-input:focus-within]/header:hidden {% if search.q %}hidden{% endif %}">
+      {{ svg_icon('folder', class='w-9 h-9 flex-shrink-0') }}
+      <span class="truncate capitalize">{{ t('shared') }}</span>
+      {% if is_archived %}
+        <span class="badge badge-outline badge-lg align-middle">{{ t('archived') }}</span>
+      {% endif %}
+    </h1>
+  <div class="flex space-x-2 max-md:has-[search-input:focus-within]:grow {% if search.q %}max-md:grow{% endif %}">
+    {% if search.q or pagy.count > 1 %}
+      {% include "shared/_search_input.html" %}
+    {% endif %}
+  </div>
+</div>
+{% set view_archived_html %}
+  {% if has_archived and not search.q %}
+    <div>
+      <a href="/templates/shared?archived=true" class="link text-sm" data-native-title="{{ t('shared') | capitalize }}">{{ t('view_archived') }}</a>
+    </div>
+  {% endif %}
+{% endset %}
+{% if pagy.count > 0 %}
+  <div class="grid gap-4 md:grid-cols-3">
+    {% for template in templates %}{% include "templates/_template.html" %}{% endfor %}
+  </div>
+{% elif search.q %}
+  <div class="text-center">
+    <div class="mt-16 text-3xl font-semibold">
+      {{ t('templates_not_found') }}
+    </div>
+  </div>
+{% endif %}
+{% if pagy.pages > 1 %}
+  {% with items_name = 'templates', right_additional_html = none, left_additional_html = view_archived_html %}{% include "shared/_pagination.html" %}{% endwith %}
+{% else %}
+  <div class="mt-2">
+    {{ view_archived_html }}
+  </div>
+{% endif %}
+{% endblock %}
