@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM template_sharings WHERE id = (\n           SELECT id FROM template_sharings WHERE template_id = $1 AND account_id = $2 LIMIT 1)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a6c83b6689d865ed42d7cfb8ce5962576518aca6c210668134fb965c555b9615"
+}

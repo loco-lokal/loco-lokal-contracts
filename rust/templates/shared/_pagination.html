@@ -1,0 +1,31 @@
+{#- Port of app/views/shared/_pagination.html.erb (outside the Hotwire Native apps). Locals:
+    `pagy` (`pages`, `page`, `from`, `to`, `count`, `previous_url`, `next_url`), `items_name`,
+    `left_additional_html`, `right_additional_html` (both rendered HTML). -#}
+{% if pagy.pages > 1 %}
+  <div class="flex flex-col md:flex-row md:items-center {% if (left_additional_html or "") | trim %}mt-3{% else %}mt-6{% endif %} mb-6 md:my-6 justify-center md:justify-between">
+    <div class="text-sm {% if (left_additional_html or "") | trim %}mb-2 md:mb-0{% endif %}">
+      <span class="hidden md:inline">
+          {{ t('pagination.' ~ items_name ~ '.range_with_total', from=pagy.from, to=pagy.to, count=pagy.count) }}
+      </span>
+      {{ (left_additional_html or '') | safe }}
+    </div>
+    <div class="flex items-center space-x-1.5 justify-center md:justify-end">
+      {{ (right_additional_html or '') | safe }}
+      <div class="join">
+        {% if pagy.previous_url %}
+          <a class="join-item btn min-h-full h-10" href="{{ pagy.previous_url }}">«</a>
+        {% else %}
+          <span class="join-item btn btn-disabled !bg-base-200 min-h-full h-10">«</span>
+        {% endif %}
+        <span class="join-item btn font-medium uppercase min-h-full h-10">
+          {{ t('page_number', number=pagy.page) }}
+        </span>
+        {% if pagy.next_url %}
+          <a class="join-item btn min-h-full h-10" href="{{ pagy.next_url }}">»</a>
+        {% else %}
+          <span class="join-item btn btn-disabled !bg-base-200 min-h-full h-10">»</span>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+{% endif %}

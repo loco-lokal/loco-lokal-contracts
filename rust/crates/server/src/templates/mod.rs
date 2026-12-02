@@ -6,14 +6,19 @@
 //! converts them with the closed-source `WordCraft` gem) and uploads from a URL.
 
 pub mod builder;
+pub mod clone;
 pub mod clone_replace;
 pub mod detect_fields;
 pub mod documents;
+pub mod folders;
 mod images;
+pub mod listings;
 pub mod modify;
 pub mod previews;
 pub mod settings;
+pub mod sharing;
 pub mod uploads;
+pub mod versions;
 
 use axum::body::Bytes;
 use base64::{Engine as _, engine::general_purpose::URL_SAFE};

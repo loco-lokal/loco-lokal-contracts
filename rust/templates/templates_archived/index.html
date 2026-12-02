@@ -1,0 +1,30 @@
+{#- Port of app/views/templates_archived/index.html.erb (outside the Hotwire Native apps).
+    The "related submissions" branch answers 422. -#}
+{% extends "layouts/application.html" %}
+{% block content %}
+  <div>
+    <a class="flex items-center mb-1 md:mb-0" href="/">
+      {{ svg_icon('chevron_left', class='w-5 h-5') }}
+      <span style="margin-left: 3px">{{ t('back_to_active') }}</span>
+</a>  </div>
+<div class="group/header flex justify-between items-center mb-4">
+    <div class="max-md:group-has-[search-input:focus-within]/header:hidden">
+      <h1 class="text-2xl md:text-3xl font-bold md:block {% if search.q %}hidden{% endif %}">{{ t('document_templates_html') | safe }} <span class="badge badge-outline badge-lg align-middle">{{ t('archived') }}</span></h1>
+    </div>
+  {% if search.q or pagy.pages > 1 %}
+    {% with placeholder = t('search') ~ '...' %}{% include "shared/_search_input.html" %}{% endwith %}
+  {% endif %}
+</div>
+{% if pagy.count > 0 %}
+  <div class="grid gap-4 md:grid-cols-3">
+    {% with with_folder = true %}{% for template in templates %}{% include "templates/_template.html" %}{% endfor %}{% endwith %}
+  </div>
+{% elif search.q %}
+  <div class="text-center">
+    <div class="mt-16 text-3xl font-semibold">
+      {{ t('templates_not_found') }}
+    </div>
+  </div>
+{% endif %}
+{% with items_name = 'templates', right_additional_html = none, left_additional_html = none %}{% include "shared/_pagination.html" %}{% endwith %}
+{% endblock %}

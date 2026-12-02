@@ -1,0 +1,98 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT f.id AS \"id!\", f.name AS \"name!\", f.author_id AS \"author_id!\",\n                  f.account_id AS \"account_id!\", f.archived_at, f.parent_folder_id,\n                  CASE WHEN p.id IS NULL THEN f.name ELSE p.name || ' / ' || f.name END\n                    AS \"full_name!\"\n           FROM template_folders f\n           LEFT JOIN template_folders p ON p.id = f.parent_folder_id\n           WHERE f.account_id = $1 AND f.parent_folder_id IS NOT DISTINCT FROM $2\n             AND (EXISTS (SELECT 1 FROM templates t\n                          WHERE t.account_id = $1 AND t.archived_at IS NULL\n                            AND t.folder_id = f.id)\n                  OR EXISTS (SELECT 1 FROM template_folders s\n                             WHERE s.parent_folder_id = f.id\n                               AND EXISTS (SELECT 1 FROM templates t\n                                           WHERE t.account_id = $1 AND t.archived_at IS NULL\n                                             AND t.folder_id = s.id)))\n             AND ($3::text IS NULL OR LOWER(f.name) ILIKE $3)\n           ORDER BY f.id DESC LIMIT $4",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "template_folders",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name!",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "template_folders",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "author_id!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "template_folders",
+            "name": "author_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "account_id!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "template_folders",
+            "name": "account_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "archived_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "template_folders",
+            "name": "archived_at"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "parent_folder_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "template_folders",
+            "name": "parent_folder_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "full_name!",
+        "type_info": "Text",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      null
+    ]
+  },
+  "hash": "78d7e4d3ecd1906e212fdeb1a507476f7b9575090db1f177b25ed430c6fa1a8a"
+}

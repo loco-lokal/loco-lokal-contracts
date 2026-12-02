@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE template_folders SET name = $2, updated_at = (now() AT TIME ZONE 'utc')\n         WHERE id = $1 AND name IS DISTINCT FROM $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8066a3e45527e85d6cf9054e5a8797e51a711bb55dfc2c0b26decff042ed6026"
+}

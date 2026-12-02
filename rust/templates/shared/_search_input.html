@@ -1,0 +1,26 @@
+{#- Port of app/views/shared/_search_input.html.erb (outside the Hotwire Native apps).
+    Locals: `search` (`action`, `q`, `hidden` as `[name, value]` pairs, `clear_url`),
+    `placeholder`. -#}
+  <form action="{{ search.action }}" method="get" class="items-center flex max-md:focus-within:flex-1 {% if search.q %}max-md:flex-1{% endif %}">
+    {% for field in search.hidden %}
+        <input name="{{ field[0] }}" value="{{ field[1] }}" class="hidden">
+    {% endfor %}
+    {% if search.q %}
+      <div class="relative">
+        <a href="{{ search.clear_url }}" title="{{ t('clear') }}" class="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-auto text-neutral text-2xl font-extralight">
+          &times;
+        </a>
+      </div>
+    {% endif %}
+    <search-input class="group flex items-center max-md:focus-within:flex-1 {% if search.q %}max-md:flex-1{% endif %}">
+      <input id="search" name="q" value="{{ search.q or '' }}" enterkeyhint="search" class="input text-lg pr-10 -mr-12 w-0 md:w-60 max-md:group-focus-within:w-full {% if search.q %}pl-8 input-outlined w-full{% endif %}" placeholder="{{ placeholder or '' }}">
+      <button type="submit" title="{{ t('search') }}" class="btn btn-ghost btn-circle">
+        <span class="enabled">
+          {{ svg_icon('search', class='w-6 h-6 stroke-2') }}
+        </span>
+        <span class="disabled">
+          {{ svg_icon('loader', class='w-5 h-5 animate-spin') }}
+        </span>
+      </button>
+    </search-input>
+  </form>

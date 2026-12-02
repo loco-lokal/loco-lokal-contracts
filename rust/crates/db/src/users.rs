@@ -522,3 +522,84 @@ pub async fn linked_parent_account_id(
     .fetch_optional(db)
     .await?)
 }
+
+/// `account.testing_accounts`' first admin (`User.where(role: :admin).order(:id)
+/// .find_by(account: account.testing_accounts)`): its account id.
+pub async fn testing_admin_account_id(
+    db: impl PgExecutor<'_>,
+    account_id: i64,
+) -> Result<Option<i64>, DbError> {
+    Ok(sqlx::query_scalar!(
+        "SELECT u.account_id FROM users u
+         WHERE u.role = $2 AND u.account_id IN (
+           SELECT l.linked_account_id FROM account_linked_accounts l
+           WHERE l.account_id = $1 AND l.account_type = 'testing')
+         ORDER BY u.id LIMIT 1",
+        account_id,
+        ADMIN_ROLE
+    )
+    .fetch_optional(db)
+    .await?)
+}
+
+/// `account.dup` named `"Testing - #{name}"` with a new uuid, added to
+/// `account.testing_accounts`. Returns the new account's id.
+pub async fn insert_testing_account(
+    db: &mut sqlx::PgConnection,
+    account_id: i64,
+) -> Result<i64, DbError> {
+    let id = sqlx::query_scalar!(
+        "INSERT INTO accounts (name, timezone, locale, uuid, archived_at, created_at, updated_at)
+         SELECT 'Testing - ' || name, timezone, locale, $2, archived_at,
+                now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC'
+         FROM accounts WHERE id = $1
+         RETURNING id",
+        account_id,
+        uuid::Uuid::new_v4().to_string()
+    )
+    .fetch_one(&mut *db)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO account_linked_accounts
+           (account_id, linked_account_id, account_type, created_at, updated_at)
+         VALUES ($1, $2, 'testing', now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')",
+        account_id,
+        id
+    )
+    .execute(&mut *db)
+    .await?;
+    Ok(id)
+}
+
+/// `account.users.order(:id).first.email`.
+pub async fn first_user_email(
+    db: impl PgExecutor<'_>,
+    account_id: i64,
+) -> Result<Option<String>, DbError> {
+    Ok(sqlx::query_scalar!(
+        "SELECT email FROM users WHERE account_id = $1 ORDER BY id LIMIT 1",
+        account_id
+    )
+    .fetch_optional(db)
+    .await?)
+}
+
+/// `User.exists?(email:)` (the exact stored value).
+pub async fn email_exists(db: impl PgExecutor<'_>, email: &str) -> Result<bool, DbError> {
+    Ok(sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM users WHERE email = $1) AS "exists!""#,
+        email
+    )
+    .fetch_one(db)
+    .await?)
+}
+
+/// `Account.exists?(id)`.
+pub async fn account_exists(db: impl PgExecutor<'_>, id: i64) -> Result<bool, DbError> {
+    Ok(sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM accounts WHERE id = $1) AS "exists!""#,
+        id
+    )
+    .fetch_one(db)
+    .await?)
+}

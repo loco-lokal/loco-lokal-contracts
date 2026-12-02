@@ -1,0 +1,93 @@
+{#- Port of app/views/templates_share_link/show.html.erb in the `plain` layout (outside the
+    Hotwire Native apps). Locals: `template` (`id`, `start_form_url`, `shared_link`,
+    `variables_schema`, `require_2fa`, `require_email_2fa_true`, `link_form_fields`,
+    `shared_link_2fa`), `frame`, `can_update`, `can_email`, `multiple_submitters`,
+    `enough_defined_submitters`, `recipients`. -#}
+{% extends "layouts/plain.html" %}
+{% import "shared/_turbo_modal_large.html" as modal %}
+{% block content %}
+{% call modal.turbo_modal_large(t('share_link'), frame) %}
+  <div class="mt-2 mb-4 px-5">
+    {% if template.variables_schema %}
+      <div class="flex items-start gap-4 p-4 border border-base-300 rounded-2xl bg-base-100 mt-4">
+        {{ svg_icon('info_circle', class='stroke-current shrink-0 h-6 w-6') }}
+        <div>{{ t('dynamic_template_with_variables_cannot_be_used_via_shared_link') }}</div>
+      </div>
+    {% endif %}
+    <form data-close-on-submit="false" class="mt-3" id="shared_link_form" autocomplete="off" action="/templates/{{ template.id }}/share_link" accept-charset="UTF-8" method="post"><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" />
+      {% if template.require_2fa %}
+        <label for="template_shared_link" class="tooltip tooltip-bottom tooltip-no-touch flex items-center my-4 justify-between gap-4 p-4 border border-base-300 rounded-2xl bg-base-100" data-tip="{{ t('templates_that_require_email_or_phone_2fa_cannot_be_used_via_a_shared_link') }}">
+          <span>{{ t('enable_shared_link') }}</span>
+          <input type="checkbox" name="shared_link" id="shared_link" value="true" disabled="disabled" class="toggle" />
+        </label>
+      {% else %}
+        {% set disabled = not can_update or template.variables_schema %}
+        <label for="template_shared_link" class="flex items-center my-4 justify-between gap-4 p-4 border border-base-300 rounded-2xl bg-base-100">
+          <span>{{ t('enable_shared_link') }}</span>
+          <submit-form data-on="change" class="flex">
+            <input name="template[shared_link]"{% if disabled %} disabled="disabled"{% endif %} type="hidden" value="false" /><input{% if disabled %} disabled="disabled"{% endif %} class="toggle" type="checkbox" value="true"{% if template.shared_link %} checked="checked"{% endif %} name="template[shared_link]" id="template_shared_link" />
+          </submit-form>
+        </label>
+      {% endif %}
+      <div class="flex gap-2 mt-3">
+        <div class="relative flex-grow">
+          <div class="block" data-element-id="template_shared_link">
+            <div class="block" data-text="{{ template.start_form_url }}">
+              <input id="embedding_url" type="text" value="{{ template.start_form_url }}" class="base-input w-full pr-10" autocomplete="off" readonly>
+</div></div>{% if not template.variables_schema and not template.require_2fa %}            <a href="/templates/{{ template.id }}/share_link_qr" target="_blank" rel="noopener" class="absolute top-1/2 -translate-y-1/2 right-2 flex items-center justify-center tooltip tooltip-no-touch text-base-content/70 hover:text-base-content bg-white rounded px-1 py-0.5" data-tip="{{ t('qr_code') }}" aria-label="{{ t('qr_code') }}">
+              {{ svg_icon('qrcode', class='w-6 h-6') }}
+            </a>
+        </div>{% else %}        </div>{% endif %}
+        <check-on-click data-element-id="template_shared_link">
+          {% with text = template.start_form_url, class = 'base-button', icon = 'copy', icon_class = 'w-6 h-6 text-white', copy_title = t('copy'), copied_title = t('copied') %}{% include "shared/_clipboard_copy.html" %}{% endwith %}
+        </check-on-click>
+      </div>
+</form>{% if multiple_submitters and not enough_defined_submitters and not template.variables_schema %}      <div class="flex items-start gap-4 p-4 border border-base-300 rounded-2xl bg-base-100 mt-4">
+        {{ svg_icon('info_circle', class='stroke-current shrink-0 h-6 w-6 mt-1') }}
+        <div>{{ t('this_template_has_multiple_parties_which_prevents_the_use_of_a_sharing_link') }}</div>
+      </div>
+      <div class="collapse collapse-arrow join-item border border-base-300 mt-4">
+        <input type="checkbox" name="accordion" class="min-h-0">
+        <div class="collapse-title py-4 min-h-0">
+          {{ t('default_parties') }}
+        </div>
+        <div class="collapse-content !pb-0">
+          {% with close_on_submit = false, with_toggles = false, with_submission_requester = false %}{% include "templates_preferences/_recipients.html" %}{% endwith %}
+        </div>
+      </div>
+    {% endif %}{% if not template.require_2fa_true %}      <div class="collapse collapse-arrow join-item mt-4">
+        <input id="accordion_checkbox" type="checkbox" name="accordion" class="min-h-0">
+        <div class="collapse-title min-h-0 after:!right-3 p-1">
+          {{ t('advanced_settings') }}
+        </div>
+        <div class="collapse-content !p-0">
+          <form data-close-on-submit="false" class="mt-4 pt-4 border-t border-base-300" id="edit_template_{{ template.id }}" autocomplete="off" action="/templates/{{ template.id }}/preferences" accept-charset="UTF-8" method="post"><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" />
+            <label class="pl-1">{{ t('link_form_fields') }}</label>
+            <required-checkbox-group class="flex flex-col md:flex-row items-center gap-2 w-full mt-2">
+              {% for field in ['name', 'email', 'phone'] %}{% if not loop.first %}                {% endif %}<label class="relative flex w-full md:w-1/3 items-center h-14 border-base-300 py-3.5 border rounded-xl" for="link_form_fields_{{ field }}">
+                  <input type="checkbox" name="template[preferences][link_form_fields][]" id="link_form_fields_{{ field }}" value="{{ field }}" class="absolute !animate-none checkbox left-3"{% if field in template.link_form_fields %} checked="checked"{% endif %} />
+                  <span class="font-medium w-full text-center">{{ t(field) }}</span>
+</label>{% endfor %}            </required-checkbox-group>
+</form>{% if multiple_submitters and enough_defined_submitters %}            <div class="collapse collapse-arrow join-item border border-base-300 mt-4">
+              <input type="checkbox" name="accordion" class="min-h-0">
+              <div class="collapse-title py-4 min-h-0">
+                {{ t('default_parties') }}
+              </div>
+              <div class="collapse-content !pb-0">
+                {% with close_on_submit = false, with_toggles = false, with_submission_requester = false %}{% include "templates_preferences/_recipients.html" %}{% endwith %}
+              </div>
+            </div>
+{% endif %}{% if can_email %}            <form data-close-on-submit="false" class="mt-4" id="edit_template_{{ template.id }}" autocomplete="off" action="/templates/{{ template.id }}/preferences" accept-charset="UTF-8" method="post"><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" />
+                <label for="template_preferences_shared_link_2fa" class="flex items-center mt-4 h-14 justify-between gap-4 p-4 border border-base-300 rounded-2xl bg-base-100">
+                  <span>{{ t('request_email_otp_verification_with_shared_link') }}</span>
+                  <submit-form data-on="change" class="flex">
+                    <input name="template[preferences][shared_link_2fa]"{% if not can_update %} disabled="disabled"{% endif %} type="hidden" value="false" /><input{% if not can_update %} disabled="disabled"{% endif %} class="toggle" type="checkbox" value="true"{% if template.shared_link_2fa %} checked="checked"{% endif %} name="template[preferences][shared_link_2fa]" id="template_preferences_shared_link_2fa" />
+                  </submit-form>
+                </label>
+</form>{% endif %}        </div>
+      </div>
+    {#- Rails closes the outer div only in this branch. #}
+    </div>
+    {% endif %}
+{% endcall %}
+{% endblock %}

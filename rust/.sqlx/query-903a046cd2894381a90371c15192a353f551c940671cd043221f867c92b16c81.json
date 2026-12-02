@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (SELECT 1 FROM templates t\n             WHERE t.archived_at IS NOT NULL\n               AND t.id IN (SELECT sh.template_id FROM template_sharings sh\n                            WHERE sh.account_id = ANY($1))\n               AND NOT EXISTS (SELECT 1 FROM template_accesses a WHERE a.template_id = t.id))\n           AS \"e!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "e!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8Array"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "903a046cd2894381a90371c15192a353f551c940671cd043221f867c92b16c81"
+}

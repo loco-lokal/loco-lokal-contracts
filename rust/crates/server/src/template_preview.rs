@@ -384,16 +384,28 @@ pub async fn builder_json(
     data.insert("created_at".into(), serialize::time(template.created_at));
     data.insert("updated_at".into(), serialize::time(template.updated_at));
 
-    let uuids: Vec<&str> = template
-        .schema
-        .0
+    let documents = documents_json(state, origin, template.id, &template.schema.0).await?;
+    data.insert("documents".into(), documents);
+    Ok(Value::Object(data))
+}
+
+/// The template's documents in `schema` (`schema_documents`), as
+/// `as_json(only: %i[id uuid], methods: %i[metadata signed_key], include: { preview_images:
+/// { only: %i[id], methods: %i[url metadata filename] } })`.
+pub(crate) async fn documents_json(
+    state: &AppState,
+    origin: &str,
+    template_id: i64,
+    schema: &Value,
+) -> Result<Value, AppError> {
+    let uuids: Vec<&str> = schema
         .as_array()
         .into_iter()
         .flatten()
         .filter_map(|item| item.get("attachment_uuid").and_then(Value::as_str))
         .collect();
     let documents: Vec<(Attachment, Blob)> =
-        Attachment::with_blobs_for_records(&state.db, "Template", &[template.id], "documents")
+        Attachment::with_blobs_for_records(&state.db, "Template", &[template_id], "documents")
             .await?
             .into_iter()
             .filter(|(a, _)| uuids.contains(&a.uuid.as_str()))
@@ -443,6 +455,5 @@ pub async fn builder_json(
             "preview_images": images,
         }));
     }
-    data.insert("documents".into(), Value::Array(list));
-    Ok(Value::Object(data))
+    Ok(Value::Array(list))
 }

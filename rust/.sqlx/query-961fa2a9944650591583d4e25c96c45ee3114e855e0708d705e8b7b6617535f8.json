@@ -1,0 +1,33 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT t.id FROM templates t\n           WHERE ($1::bigint IS NULL OR t.account_id = $1)\n             AND ($2::bigint[] IS NULL OR (t.id IN (\n                   SELECT sh.template_id FROM template_sharings sh WHERE sh.account_id = ANY($2))\n                 AND NOT EXISTS (SELECT 1 FROM template_accesses a WHERE a.template_id = t.id)))\n             AND ($3::bigint[] IS NULL OR t.folder_id = ANY($3))\n             AND (CASE WHEN $4 THEN t.archived_at IS NOT NULL ELSE t.archived_at IS NULL END)\n             AND ($5::text IS NULL OR LOWER(t.name) ILIKE $5)\n             AND ($6::bigint[] IS NULL OR t.id = ANY($6))",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "templates",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8Array",
+        "Int8Array",
+        "Bool",
+        "Text",
+        "Int8Array"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "961fa2a9944650591583d4e25c96c45ee3114e855e0708d705e8b7b6617535f8"
+}

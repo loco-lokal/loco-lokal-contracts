@@ -1,0 +1,45 @@
+{#- Port of app/views/templates_folders/edit.html.erb (outside the Hotwire Native apps).
+    `layout` is the application layout, or turbo-rails' frame layout for `Turbo-Frame`
+    requests. -#}
+{% extends layout %}
+{% import "shared/_turbo_modal.html" as modal %}
+{% import "shared/_button_title.html" as buttons %}
+{% block content %}
+{% call modal.turbo_modal(t('move_into_folder')) %}
+  {% if with_subfolder %}
+    <form data-turbo-frame="_top" id="subfolder_form" autocomplete="off" action="/templates/{{ template_id }}/folder" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="put" /><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" />
+      <input value="{{ parent_name }}" type="hidden" name="parent_name" id="parent_name" />
+      <toggle-visible data-element-ids="[&quot;folder_form&quot;,&quot;subfolder_form&quot;]" class="block relative" data-focus-id="name">
+        <div class="flex items-center justify-between mb-2.5">
+          <label for="is_root_folder" class="flex items-center tooltip tooltip-right tooltip-no-touch pr-2 group" data-tip="{{ t('change_parent_folder') }}">
+            <input type="checkbox" name="is_root_folder" id="is_root_folder" value="folder_form" data-action="change:toggle-visible#trigger" class="hidden" />
+            <span class="flex items-center mt-1">
+              {{ svg_icon('folder', class='w-5 h-5 flex-shrink-0 group-hover:hidden mr-1') }}
+              {{ svg_icon('folder_share', class='w-5 h-5 flex-shrink-0 hidden group-hover:inline mr-1') }}
+              <span>{{ parent_name }}</span>
+            </span>
+          </label>
+        </div>
+      </toggle-visible>
+      <div class="form-control mb-6">
+        <folder-autocomplete class="block" data-submit-on-select="true" data-parent-name="{{ parent_name }}" data-enabled="{{ autocomplete }}">
+          <input required="required" placeholder="{{ t('new_subfolder_name') }}..." class="base-input w-full" autofocus="autofocus" id="subfolder_name" type="text" name="name" />
+        </folder-autocomplete>
+      </div>
+      <div class="form-control">
+        <button name="button" type="submit" class="base-button">{{ buttons.button_title(title=t('move'), disabled_with=t('moving')) }}
+</button>
+      </div>
+</form>{% endif %}  <form data-turbo-frame="_top" id="folder_form" autocomplete="off" class="mt-6 {% if with_subfolder %}hidden{% endif %}" action="/templates/{{ template_id }}/folder" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="put" /><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" />
+    <div class="form-control mb-6">
+      <folder-autocomplete class="block" data-submit-on-select="true" data-enabled="{{ autocomplete }}">
+        <input required="required" placeholder="{{ t('new_folder_name') }}..." class="base-input w-full" autofocus="autofocus" type="text" name="name" id="name" />
+      </folder-autocomplete>
+    </div>
+    <div class="form-control">
+      <button name="button" type="submit" class="base-button">{{ buttons.button_title(title=t('move'), disabled_with=t('moving')) }}
+</button>
+    </div>
+</form>
+{% endcall %}
+{% endblock %}

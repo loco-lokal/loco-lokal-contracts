@@ -1,0 +1,24 @@
+{#- Port of app/views/templates/_upload_button.html.erb. Locals: `folder_name`,
+    `upload_form_id`. -#}
+<form id="{{ upload_form_id }}" class="inline" enctype="multipart/form-data" action="/templates_upload" accept-charset="UTF-8" method="post"><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" />
+  <label for="upload_template" id="templates_upload_button" class="btn btn-ghost text-base">
+    <button type="submit" class="hidden peer"></button>
+    <span class="peer-disabled:hidden">
+      <span class="flex items-center justify-center space-x-2">
+        {{ svg_icon('upload', class='w-6 h-6 stroke-2') }}
+        <span class="hidden md:block">{{ t('upload') }}</span>
+      </span>
+    </span>
+    <span class="peer-enabled:hidden">
+      <span class="flex items-center justify-center space-x-2">
+        {{ svg_icon('loader', class='w-5 h-5 animate-spin') }}
+        <span class="hidden md:block">{{ t('upload') }}...</span>
+      </span>
+    </span>
+  </label>
+  <input type="hidden" name="form_id" value="{{ upload_form_id }}">
+  <convert-upload>
+    <input id="upload_template" name="files[]" class="hidden" type="file" accept="image/*, application/pdf, application/zip, application/json, .docx, .doc, .odt, .rtf" multiple>
+  </convert-upload>
+  <input hidden name="folder_name" value="{{ folder_name }}">
+</form>

@@ -1,0 +1,27 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (SELECT 1 FROM submissions s\n             WHERE s.account_id = $1 AND s.template_id = ANY($2)\n               AND (NOT $3 OR s.archived_at IS NULL)\n               AND ($4::bigint[] IS NULL OR s.id = ANY($4))\n               AND ($5::text IS NULL OR EXISTS (\n                     SELECT 1 FROM submitters sb WHERE sb.submission_id = s.id\n                       AND (LOWER(sb.email) ILIKE $5 OR sb.phone ILIKE $5\n                            OR LOWER(sb.name) ILIKE $5)))) AS \"e!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "e!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8Array",
+        "Bool",
+        "Int8Array",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "91d6ec18a9982ba9d7962e2c3244dadfb0cdf71e097c76da6fb6a00dc4b304dc"
+}

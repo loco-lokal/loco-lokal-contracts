@@ -541,7 +541,7 @@ pub(crate) fn renew_uuids(
 
 /// `Templates::CloneAttachments`: new attachment uuids in the schema and field areas,
 /// with optional new document names. Returns `(old uuid, new uuid)` pairs.
-fn renew_attachment_uuids(
+pub(crate) fn renew_attachment_uuids(
     schema: &mut Value,
     fields: &mut Value,
     documents: Option<&Value>,
