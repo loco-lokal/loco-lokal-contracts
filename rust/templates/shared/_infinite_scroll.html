@@ -1,0 +1,7 @@
+{#- Port of app/views/shared/_infinite_scroll.html.erb. Locals: `scroll` (`limit`, `src`),
+    `none` to render nothing. -#}
+{% if scroll %}
+<infinite-scroll id="infinite_scroll" class="col-span-full flex justify-center py-2" data-limit="{{ scroll.limit if scroll.limit is not none else '' }}" data-src="{{ scroll.src or '' }}">
+  {{ svg_icon('loader', class='w-6 h-6 animate-spin') }}
+</infinite-scroll>
+{% endif %}

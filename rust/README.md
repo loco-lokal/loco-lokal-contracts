@@ -130,7 +130,10 @@ cd rust/scripts/parity
 ./documents.py "$PARITY_TOKEN"                       # documents_modify, GET documents, clone_and_replace: responses, stored rows, rendered PDFs, previews
 ./detect_fields.py                                   # /templates/:id/detect_fields event streams (seeds its own template)
 ./folders.py                                         # versions, folders, share link and QR page, test-mode sharing, restore, web clone, folder/archived/shared lists (seeds its own account)
+./dashboard.py                                       # landing page, manifest, template and submission dashboards, filter modals, search (seeds its own account through psql)
 ```
+
+`dashboard.py` seeds its account with `dashboard_seed.py` through `psql`, so it needs no Rails runner: users with a known password, nested folders, templates, submissions in every state, and simple search entries (`to_tsvector('simple', …)`, so searches match the same rows on both servers, not necessarily the rows Rails' indexer would). It changes the account's rows between cases (more folders, archived templates, `force_mfa`, a linked testing account) and puts them back.
 
 `documents.py` uses the user and the PDFs of `uploads.py` (with `documents_seed.rb`'s files) and needs Pillow and poppler (`pdftoppm`, `pdftotext`). `DOCUMENTS_KEEP=1` keeps the templates it creates.
 
@@ -311,6 +314,20 @@ Template versions, folders, sharing and the archive (issue #15):
 
 `folders.py` covers these. `folders_seed.rb` creates a user with a known password in an account of its own, templates in nested folders, an archived template with submissions, and a template of another account. Each write runs on Rails, the database is put back, and the same request runs on the Rust server; the script compares the responses, the stored rows and the webhooks. Every endpoint is also checked with another account's records, missing ids and signed out.
 
+The dashboard, landing page and search (issue #16, `dashboard/`):
+
+- `/` (`DashboardController`): the signed-out landing page (`pages/landing`, with the signed-documents counter and `Docuseal.version`), the setup redirect without users, the redirect to `/mfa_setup` when the account forces two-factor authentication, then the template or the submission list by the `dashboard_view` cookie.
+- `dashboard/templates.rs` ports `TemplatesDashboardController` (`/`, `/templates`): the top-level folders with an active template (`filter_active_folders`), the default folder's templates, the pinned default and shared folders when there are more than nine folders, folder pages (an out-of-range page redirects as `Pagy::RangeError` does), shared templates inline for linked accounts, searches over all templates, the order cookie, `?limit=`, the app tour, and the upload dropzone. A search without matching templates lists the matching submissions (five, with the link to `/submissions`).
+- `templates/_submission.html` ports the submission cards: single and multi-party layouts, the status badges and times, expired and declined parties, "sign now" for the user's own parties, copy links, edit links (hidden once a party started the form), download and archive buttons.
+- `dashboard/submissions.rs` ports `SubmissionsDashboardController` (`/submissions`): `Submissions.search` with template names, `Submissions::Filter` (author, status, template, folder, created and completed dates in the account's zone, with Rails' id-range trick for `created_at`), the completed-first order, the status tabs and the "view archived" link. A `template_id` without a leading number matches nothing, as Active Model's integer cast does.
+- `dashboard/filters.rs` ports `SubmissionsFiltersController` (the five filter modals, in a Turbo frame or as a page, with `with_remove` and the date shortcuts in the account's week) and the `_applied_filters` chips and `_filter_button` menu.
+- `dashboard/search.rs` ports `SearchController` (`/search`): folders, templates and submissions with countless pagination, the `folders` and `submissions` scopes, the archive, the filters, and a template filter (404 when missing, the root redirect for another account's template).
+- `/manifest.json` and `/manifest` (`PwaController`); `/manifest` without `Accept: */*` or JSON fails with Rails' failsafe 500, as Rails does without a matching template.
+- The author filter's users and the search rows' parties are listed without `ORDER BY`, as Rails lists them, so both follow the table's order.
+- `ErrorsController`: the CSRF check now runs on routed requests only, so an unrouted unsafe request answers 404 (or the enterprise message) instead of 422, as in Rails. A JSON body that does not parse answers 400 with `"error": "Error occurred while parsing request parameters"` in JSON, and the failsafe 500 for HTML. `Rack::MethodOverride` also reads the `X-HTTP-Method-Override` header of a POST.
+
+`dashboard.py` covers these.
+
 These parts return 422 ("not supported yet") or are still missing:
 
 - Field detection with a model other than the v2 one (without an `orig_target_sizes` input), and image documents whose first preview is a JPEG, a grayscale PNG or a 16-bit PNG.
@@ -322,7 +339,8 @@ These parts return 422 ("not supported yet") or are still missing:
 - Share link email two-factor verification for a party without an email (a `link_form_fields` without `email`) answers 422.
 - The signed-in download link of the dashboard (`/submissions/:id/download`), including its `?combined=true`.
 - The submission preview `/e/:slug` in the mobile app (`Hotwire Native` user agents) and for dynamic documents answers 422.
-- The signed-out landing page at `/` (Rails renders it; the Rust server redirects to sign-in).
+- Turbo infinite scroll of the dashboard, the submission list and the search sections (`X-Turbo-Infinite-Scroll`), and these pages and the filter modals in the Hotwire Native apps, answer 422.
+- Submission filter dates other than `YYYY-MM-DD`, `DD.MM.YYYY` and `YYYY/MM/DD`, filter parameters that are not strings, and filter modals for a `path` other than the dashboard lists answer 422.
 - Dynamic documents (422 on the page; Phase 5).
 - `/templates/:id/preview` in the Hotwire Native apps (422).
 - Presigned URLs for cloud storage services (cloud blobs go through the blob proxy instead).

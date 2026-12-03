@@ -1,0 +1,21 @@
+{#- Port of app/views/submissions_filters/_filter_button.html.erb (outside the Hotwire Native
+    apps). Locals: `filters` (see `dashboard::filters::Applied`). -#}
+<native-menu class="dropdown dropdown-end shrink-0">
+  <label tabindex="0" class="cursor-pointer flex h-10 py-1 text-lg items-center border text-center text-neutral rounded-xl hover:border-neutral-700 {{ 'w-10 md:w-auto px-0 md:px-3 space-x-0 md:space-x-1 justify-center md:justify-between border-neutral-700 md:border-neutral-300' if filters.advanced else 'px-3 space-x-1 justify-between border-neutral-300' }}">
+    {{ svg_icon('filter', class='w-5 h-5 flex-shrink-0 stroke-2') }}
+    {% if not filters.advanced %}
+      <span>Filter</span>
+    {% endif %}
+  </label>
+  <ul tabindex="0" class="z-10 dropdown-content p-2 mt-2 shadow menu text-base bg-base-100 rounded-box text-right" style="min-width: 180px;">
+    {% for item in [['completed_at', 'calendar_check'], ['created_at', 'calendar'], ['status', 'info_circle'], ['folder', 'folder'], ['author', 'user']] %}
+    <li class="flex">
+      <native-menu-action data-icon="{{ item[1] }}" data-label="{{ t(item[0]) }}" class="grid-cols-1 p-0">
+        <a class="flex items-center gap-2 px-4 py-2" data-turbo-frame="modal" data-native-modal="medium" href="{{ filters.modal_urls[item[0]] }}">
+          {{ svg_icon(item[1], class='w-5 h-5 flex-shrink-0 stroke-2') }}
+          <span>{{ t(item[0]) }}</span>
+</a>      </native-menu-action>
+    </li>
+    {% endfor %}
+  </ul>
+</native-menu>

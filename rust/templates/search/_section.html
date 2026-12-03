@@ -1,0 +1,11 @@
+{#- Port of app/views/search/_folders.html.erb, _templates.html.erb and
+    _submissions.html.erb. Locals: `title`, `target`, `rows`, `scroll`. -#}
+{% if rows %}
+  <div class="mb-5">
+    <div class="px-4 mb-1 text-xs font-semibold uppercase tracking-wide">{{ title }}</div>
+    <div id="{{ target }}" class="bg-base-200 rounded-2xl divide-y divide-base-300">
+      {% for row in rows %}{% include "search/_row.html" %}{% endfor %}
+    </div>
+    {% include "shared/_infinite_scroll.html" %}
+  </div>
+{% endif %}

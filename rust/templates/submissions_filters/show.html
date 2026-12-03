@@ -1,0 +1,76 @@
+{#- Port of app/views/submissions_filters/{author,completed_at,created_at,folder,status}.html.erb
+    with `_filter_modal` and `_date_buttons`. `layout` is the application layout, or
+    turbo-rails' frame layout for `Turbo-Frame` requests. Locals: `modal` (see
+    `dashboard::filters::show`). -#}
+{% extends layout %}
+{% import "shared/_turbo_modal.html" as turbo %}
+{% import "shared/_button_title.html" as buttons %}
+{% block content %}
+{% call turbo.turbo_modal(modal.title) %}
+  <form data-turbo-frame="_top" autocomplete="off" action="{{ modal.action }}" accept-charset="UTF-8" method="get">
+    {% for field in modal.hidden %}
+      <input type="hidden" name="{{ field[0] }}" id="{{ field[0] }}" value="{{ field[1] }}" />
+    {% endfor %}
+    {% if modal.name == 'author' %}
+  <div class="space-y-2">
+    <div class="form-control mt-6">
+      <select name="author" id="author" required="required" class="base-select">{% for option in modal.authors %}{% if not loop.first %}
+{% endif %}<option {% if option.selected %}selected="selected" {% endif %}value="{{ option.email }}">{{ option.label }}</option>{% endfor %}</select>
+    </div>
+  </div>
+    {% elif modal.name == 'folder' %}
+  <div class="space-y-2">
+    <div class="form-control mt-6">
+      <folder-autocomplete class="flex justify-between w-full">
+        <input id="folder_name" placeholder="{{ t('folder_name') }}" type="text" class="base-input w-full" name="folder" value="{{ modal.folder or '' }}" autocomplete="off">
+      </folder-autocomplete>
+    </div>
+  </div>
+    {% elif modal.name == 'status' %}
+  <div class="flex flex-col md:flex-row gap-2 mt-5">
+    <div class="form-control w-full">
+      <div id="status" class="radio-select grid grid-cols-2 gap-2 px-1">
+        {% for option in modal.statuses %}
+          <label class="radio-label cursor-pointer inline-flex items-center space-x-2 min-w-0">
+            <input type="radio" name="status" id="status_{{ option.value }}" value="{{ option.value }}" class="base-radio shrink-0" {% if option.checked %}checked="checked" {% endif %}/>
+            <span class="truncate">{{ t(option.value or 'all') }}</span>
+          </label>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+    {% else %}
+  <div class="space-y-3">
+    <div class="flex flex-col md:flex-row gap-2">
+      <div class="form-control w-full">
+        <label for="date_from" class="label text-sm">{{ t('from') }}</label>
+        <input type="date" name="{{ modal.name }}_from" id="date_from" {% if modal.from %}value="{{ modal.from }}" {% endif %}class="base-input !h-10" autocomplete="off" />
+      </div>
+      <div class="form-control w-full">
+        <label for="date_to" class="label text-sm">{{ t('to') }}</label>
+        <input type="date" name="{{ modal.name }}_to" id="date_to" {% if modal.to %}value="{{ modal.to }}" {% endif %}class="base-input !h-10" autocomplete="off" />
+      </div>
+    </div>
+<div class="flex flex-wrap gap-2 mt-4 md:mt-2">
+  {% for button in modal.date_buttons %}
+  <set-date-button data-from-value="{{ button.from }}" data-to-value="{{ button.to }}" data-from-id="date_from" data-to-id="date_to">
+    <button class="btn btn-xs btn-primary font-medium normal-case" data-turbo="false" type="button">
+      {{ t(button.label) }}
+    </button>
+  </set-date-button>
+  {% endfor %}
+</div>
+  </div>
+    {% endif %}
+    <div class="form-control mt-4">
+      <button type="submit" class="base-button">{{ buttons.button_title(title=t('apply'), disabled_with=t('applying')) }}
+</button>
+    </div>
+    {% if modal.remove_url %}
+      <div class="text-center w-full mt-4">
+        <a class="link" data-turbo-frame="_top" href="{{ modal.remove_url }}">{{ t('remove_filter') }}</a>
+      </div>
+    {% endif %}
+  </form>
+{% endcall %}
+{% endblock %}

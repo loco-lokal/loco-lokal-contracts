@@ -1,0 +1,106 @@
+{#- Port of app/views/templates_dashboard/index.html.erb (outside the Hotwire Native apps,
+    not multitenant). -#}
+{% extends "layouts/application.html" %}
+{% import "shared/_button_title.html" as buttons %}
+{% block content %}
+<dashboard-dropzone>
+  <form id="{{ dashboard_form_id }}" class="hidden" data-target="dashboard-dropzone.form" enctype="multipart/form-data" action="" accept-charset="UTF-8" method="post"><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" />
+    <input name="form_id" value="{{ dashboard_form_id }}">
+    <button type="submit"></button>
+    <input id="dashboard_dropzone_input" name="files[]" type="file" multiple>
+</form>  <div class="group/header flex justify-between items-center w-full relative mb-4">
+      {% if not show_dropzone %}
+        {% with style = 'height: 114px' %}{% include "templates/_dashboard_dropzone.html" %}{% endwith %}
+      {% endif %}
+      {% with style = 'height: 114px' %}{% include "templates/_dashboard_folder_dropzone.html" %}{% endwith %}
+      <div class="flex items-center flex-grow min-w-0 max-md:group-has-[search-input:focus-within]/header:hidden {% if q %}max-md:hidden{% endif %}">
+        {% if has_archived or pagy.count > 0 or folders %}
+          <div class="mr-2">
+            {% with selected = 'templates' %}{% include "dashboard/_toggle_view.html" %}{% endwith %}
+          </div>
+        {% endif %}
+        <h1 class="text-2xl truncate md:text-3xl sm:text-4xl font-bold md:block {% if q %}hidden{% endif %}">
+          {{ t('document_templates_html') | safe }}
+        </h1>
+      </div>
+    <div class="flex space-x-2 max-md:has-[search-input:focus-within]:grow {% if q %}max-md:grow{% endif %}">
+      {% if q or pagy.count > 1 or folders %}
+        {% include "shared/_search_input.html" %}
+      {% endif %}
+        <span class="hidden sm:block">
+          {% with folder_name = '' %}{% include "templates/_upload_button.html" %}{% endwith %}
+        </span>
+        <open-modal-mobile data-disabled="true" class="flex">
+          <a class="base-button gap-2" data-turbo-frame="modal" data-native-modal="medium" href="/templates/new">
+            {{ svg_icon('plus', class='w-6 h-6 stroke-2') }}
+            <span class="hidden md:block">{{ t('create') }}</span>
+</a>        </open-modal-mobile>
+    </div>
+  </div>
+  {% if folders or pinned_folders or show_shared_folder %}
+    <div class="grid gap-4 md:grid-cols-3 {% if templates %}mb-6{% endif %}">
+      {% for folder in pinned_folders %}{% include "template_folders/_folder.html" %}{% endfor %}
+      {% if show_shared_folder %}
+        {% include "template_folders/_shared_folder.html" %}
+      {% endif %}
+      {% for folder in folders %}{% include "template_folders/_folder.html" %}{% endfor %}
+    </div>
+  {% endif %}
+  {% if templates %}
+    <div class="grid gap-4 md:grid-cols-3">
+      {% for template in templates %}{% include "templates/_template.html" %}{% endfor %}
+      {% if tour %}
+          <div class="hidden md:block">
+            <app-tour id="app_tour" data-show-tour="{{ tour.show_tour }}" data-type="dashboard" data-next-page-path="{{ tour.next_page_path }}" data-i18n="{{ tour.i18n }}"></app-tour>
+            {% if tour.show_manager %}
+              <div id="app_tour_manager" class="h-36 rounded-2xl pt-3 px-7 w-full border border-dashed border-base-300">
+                <div class="text-xl text-center font-semibold text-base-content">
+                  {{ t('welcome_to_docuseal') }}
+                </div>
+                <div class="my-2 text-center text-xs text-base-content/70">
+                  {{ t('start_a_quick_tour_to_learn_how_to_create_and_send_your_first_document') }}
+                </div>
+                <div class="flex gap-2 mt-3 w-full">
+                  <remove-on-event data-on="submit" data-selector-id="app_tour_manager" class="block w-full">
+                    <form class="flex-1" method="post" action="/user_configs"><button class="btn btn-sm btn-outline w-full" type="submit">{{ buttons.button_title(title=t('skip'), disabled_with=t('submitting'), icon_disabled=svg_icon('loader', class='w-4 h-4 animate-spin')) }}
+</button><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" /><input type="hidden" name="user_config[key]" value="show_app_tour" /><input type="hidden" name="user_config[value]" value="false" /></form>
+                  </remove-on-event>
+                  <app-tour-start class="block w-full">
+                    <form class="flex-1" method="post" action="/user_configs"><button class="btn btn-sm btn-warning w-full" type="submit">{{ t('start_tour') }}</button><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" /><input type="hidden" name="user_config[key]" value="show_app_tour" /><input type="hidden" name="user_config[value]" value="true" /></form>
+                  </app-tour-start>
+                </div>
+              </div>
+            {% endif %}
+          </div>
+      {% endif %}
+    </div>
+  {% endif %}
+</dashboard-dropzone>
+{% if show_dropzone %}
+  {% include "templates/_dropzone.html" %}
+{% endif %}
+{% if templates or folders or not q %}
+  {% if pagy.pages > 1 %}
+    {% with items_name = 'templates' if templates else 'template_folders', left_additional_html = view_archived_html, right_additional_html = order_select_html %}{% include "shared/_pagination.html" %}{% endwith %}
+  {% else %}
+    <div class="mt-2">
+      {{ view_archived_html | safe }}
+    </div>
+  {% endif %}
+{% elif q %}
+  <div class="text-center">
+    <div class="mt-16 text-3xl font-semibold">
+      {{ t('templates_not_found') }}
+    </div>
+  </div>
+  {% if related_submissions %}
+    <h1 class="text-2xl md:text-3xl sm:text-4xl font-bold mt-8 md:mt-4">
+      {{ t('submissions') }}
+    </h1>
+    <div class="space-y-4 mt-4">
+      {% with with_template = true, archived = false %}{% for submission in related_submissions %}{% include "templates/_submission.html" %}{% endfor %}{% endwith %}
+    </div>
+    {% with pagy = related_pagy, items_name = 'submissions', left_additional_html = none, right_additional_html = none %}{% include "shared/_pagination.html" %}{% endwith %}
+  {% endif %}
+{% endif %}
+{% endblock %}

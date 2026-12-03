@@ -1,0 +1,26 @@
+{#- Port of app/views/pwa/manifest.json.erb (HTML-escaped, as ERB escapes it). -#}
+{
+  "name": "{{ t('agency.page_title') }}",
+  "short_name": "Loco Lokal",
+  "id": "/",
+  "icons": [
+    {
+      "src": "/loco-lokal-mark.svg",
+      "type": "image/svg+xml",
+      "sizes": "any"
+    },
+    {
+      "src": "/loco-lokal-icon.png",
+      "type": "image/png",
+      "sizes": "64x64"
+    }
+  ],
+  "start_url": "/",
+  "display": "standalone",
+  "scope": "/",
+  "orientation": "any",
+  "description": "{{ t('agency.description') }}",
+  "categories": ["productivity", "utilities"],
+  "theme_color": "#ffd700",
+  "background_color": "#f3f2ee"
+}

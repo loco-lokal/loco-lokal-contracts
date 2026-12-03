@@ -30,13 +30,13 @@ use crate::{
 };
 
 /// `TemplateFoldersController::TEMPLATES_PER_PAGE` and the other lists' limit.
-const TEMPLATES_PER_PAGE: i64 = 12;
+pub(crate) const TEMPLATES_PER_PAGE: i64 = 12;
 /// `TemplateFoldersController::FOLDERS_PER_PAGE`.
-const FOLDERS_PER_PAGE: i64 = 18;
+pub(crate) const FOLDERS_PER_PAGE: i64 = 18;
 /// `Pagy::OPTIONS[:max_limit]`: clients may ask for up to this many items (`?limit=`).
 const MAX_LIMIT: i64 = 200;
 /// `Submissions::Filter::ALLOWED_PARAMS`, kept in the search form.
-const FILTER_PARAMS: &[&str] = &[
+pub(crate) const FILTER_PARAMS: &[&str] = &[
     "author",
     "status",
     "template_id",
@@ -51,11 +51,11 @@ const RELATED_SUBMISSIONS_UNSUPPORTED: &str =
     "Listing the submissions that match a search without matching templates is not supported yet";
 
 /// `email.sub(/\+\w+@/, '@')`.
-static TAGGED_EMAIL: std::sync::LazyLock<regex::Regex> =
+pub(crate) static TAGGED_EMAIL: std::sync::LazyLock<regex::Regex> =
     std::sync::LazyLock::new(|| regex::Regex::new(r"\+\w+@").expect("valid regex"));
 
 /// `String#to_i` of a parameter (`nil.to_s.to_i` is 0).
-fn param_to_i(value: Option<&Value>) -> i64 {
+pub(crate) fn param_to_i(value: Option<&Value>) -> i64 {
     match value {
         None | Some(Value::Null) => 0,
         Some(Value::String(s)) => api::params::to_i(s),
@@ -64,18 +64,18 @@ fn param_to_i(value: Option<&Value>) -> i64 {
 }
 
 /// `Pagy::Offset` for a page of `limit` items out of `count`.
-struct Pager {
-    page: i64,
-    limit: i64,
-    count: i64,
-    last: i64,
-    offset: i64,
-    in_range: bool,
+pub(crate) struct Pager {
+    pub(crate) page: i64,
+    pub(crate) limit: i64,
+    pub(crate) count: i64,
+    pub(crate) last: i64,
+    pub(crate) offset: i64,
+    pub(crate) in_range: bool,
 }
 
 impl Pager {
     /// `pagy(collection, limit:)`: the `page` and `limit` parameters (`max_limit` 200).
-    fn new(params: &Params, default_limit: i64, count: i64) -> Result<Self, AppError> {
+    pub(crate) fn new(params: &Params, default_limit: i64, count: i64) -> Result<Self, AppError> {
         let page = param_to_i(params.get("page")).max(1);
         let requested = param_to_i(params.get("limit"));
         let limit = if requested == 0 {
@@ -99,9 +99,24 @@ impl Pager {
         })
     }
 
+    /// `pagy(collection, count:, page:, limit:)` with an explicit page; `?limit=` still
+    /// overrides the limit.
+    pub(crate) fn at(
+        params: &Params,
+        page: i64,
+        default_limit: i64,
+        count: i64,
+    ) -> Result<Self, AppError> {
+        let mut pager = Self::new(params, default_limit, count)?;
+        pager.page = page.max(1);
+        pager.offset = pager.limit * (pager.page - 1);
+        pager.in_range = pager.page <= pager.last;
+        Ok(pager)
+    }
+
     /// The pagination locals, with links built like `url_for(params:
     /// request.query_parameters.merge('page' => n))`.
-    fn json(&self, path: &str, params: &Params) -> Value {
+    pub(crate) fn json(&self, path: &str, params: &Params) -> Value {
         let (from, to, previous, next) = if self.in_range {
             (
                 (self.offset + 1).min(self.count),
@@ -130,12 +145,12 @@ impl Pager {
 }
 
 /// `CGI.escape`.
-fn cgi_escape(text: &str) -> String {
+pub(crate) fn cgi_escape(text: &str) -> String {
     crate::signing::start_form::cgi_escape(text)
 }
 
 /// `Object#to_query(prefix)`: hashes by sorted key, arrays as `prefix[]`.
-fn to_query(value: &Value, prefix: &str, out: &mut Vec<String>) {
+pub(crate) fn to_query(value: &Value, prefix: &str, out: &mut Vec<String>) {
     match value {
         Value::Object(map) => {
             let mut keys: Vec<&String> = map.keys().collect();
@@ -166,7 +181,7 @@ fn to_query(value: &Value, prefix: &str, out: &mut Vec<String>) {
 }
 
 /// `url_for(params:)` on the current page.
-fn url_for(path: &str, query: &Map<String, Value>) -> String {
+pub(crate) fn url_for(path: &str, query: &Map<String, Value>) -> String {
     let mut parts = Vec::new();
     to_query(&Value::Object(query.clone()), "", &mut parts);
     if parts.is_empty() {
@@ -177,7 +192,7 @@ fn url_for(path: &str, query: &Map<String, Value>) -> String {
 }
 
 /// `params[:q]` as `shared/_search_input` shows it.
-fn query_param(params: &Params) -> Option<String> {
+pub(crate) fn query_param(params: &Params) -> Option<String> {
     params
         .get("q")
         .filter(|v| !blank(v))
@@ -185,7 +200,7 @@ fn query_param(params: &Params) -> Option<String> {
 }
 
 /// The `shared/_search_input` locals.
-fn search_json(path: &str, params: &Params) -> Value {
+pub(crate) fn search_json(path: &str, params: &Params) -> Value {
     let present = |key: &str| params.get(key).filter(|v| !blank(v));
     let mut hidden: Vec<Value> = FILTER_PARAMS
         .iter()
@@ -204,13 +219,14 @@ fn search_json(path: &str, params: &Params) -> Value {
     json!({
         "action": path,
         "q": query_param(params),
+        "value": params.get("q").map(crate::api::create::values::ruby_to_s).unwrap_or_default(),
         "hidden": hidden,
         "clear_url": url_for(path, &without_q),
     })
 }
 
 /// `cookies.permanent[:dashboard_templates_order].presence || 'created_at'`.
-fn selected_order(headers: &HeaderMap) -> String {
+pub(crate) fn selected_order(headers: &HeaderMap) -> String {
     crate::cookies::raw(headers, "dashboard_templates_order")
         .filter(|v| !v.is_empty())
         .unwrap_or_else(|| "created_at".to_owned())
@@ -218,7 +234,7 @@ fn selected_order(headers: &HeaderMap) -> String {
 
 /// The search filter of `Templates.search` (or `search_shared` with `shared`): the
 /// matching ids with full-text search, else a name pattern.
-async fn search_filter(
+pub(crate) async fn search_filter(
     state: &AppState,
     auth: &Auth,
     q: Option<&str>,
@@ -244,7 +260,7 @@ async fn search_filter(
 
 /// `name.split(/(_)/)`: the parts and the underscores between them, without trailing
 /// empty parts.
-fn name_parts(name: &str) -> Vec<String> {
+pub(crate) fn name_parts(name: &str) -> Vec<String> {
     let mut parts = Vec::new();
     let mut rest = name;
     while let Some(i) = rest.find('_') {
@@ -260,7 +276,7 @@ fn name_parts(name: &str) -> Vec<String> {
 }
 
 /// The `templates/_template` locals of each card.
-async fn cards(
+pub(crate) async fn cards(
     state: &AppState,
     auth: &Auth,
     templates: &[ListedTemplate],
@@ -359,7 +375,7 @@ async fn related_submissions(
 }
 
 /// The 422 for the branches this port does not render.
-fn unsupported_request(headers: &HeaderMap) -> Option<Response> {
+pub(crate) fn unsupported_request(headers: &HeaderMap) -> Option<Response> {
     if headers.contains_key("x-turbo-infinite-scroll") {
         return Some(api::unprocessable(
             "Turbo infinite scroll of template lists is not supported yet",
@@ -373,7 +389,7 @@ fn unsupported_request(headers: &HeaderMap) -> Option<Response> {
     None
 }
 
-fn folder_json(folder: &Folder) -> Value {
+pub(crate) fn folder_json(folder: &Folder) -> Value {
     json!({
         "id": folder.id,
         "name": folder.name,
@@ -593,7 +609,7 @@ pub async fn archived(
 }
 
 /// `Templates.shared(current_user)`'s account ids, `None` for `Template.none`.
-fn shared_account_ids(auth: &Auth) -> Option<Vec<i64>> {
+pub(crate) fn shared_account_ids(auth: &Auth) -> Option<Vec<i64>> {
     if !auth.account.linked {
         return None;
     }

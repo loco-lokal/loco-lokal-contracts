@@ -1,0 +1,79 @@
+{#- Port of app/views/submissions_dashboard/index.html.erb (outside the Hotwire Native
+    apps). -#}
+{% extends "layouts/application.html" %}
+{% block content %}
+<div class="group/header flex justify-between items-center w-full mb-4">
+    <div class="flex items-center flex-grow min-w-0 max-md:group-has-[search-input:focus-within]/header:hidden {% if q %}max-md:hidden{% endif %}">
+      <div class="mr-2">
+        {% with selected = 'submissions' %}{% include "dashboard/_toggle_view.html" %}{% endwith %}
+      </div>
+      <h1 class="text-2xl truncate md:text-3xl sm:text-4xl font-bold md:block {% if q %}hidden{% endif %}">
+        {{ t('submissions') }}
+      </h1>
+    </div>
+  <div class="flex space-x-2 max-md:has-[search-input:focus-within]:grow {% if q %}max-md:grow{% endif %}">
+    {% if q or pagy.pages > 1 or filter_present %}
+      {% include "shared/_search_input.html" %}
+    {% endif %}
+      <span class="hidden sm:block">
+        {% with folder_name = '' %}{% include "templates/_upload_button.html" %}{% endwith %}
+      </span>
+      <open-modal-mobile data-disabled="true" class="flex">
+        <a class="white-button !border gap-2" data-turbo-frame="modal" data-native-modal="medium" href="/templates/new">
+          {{ svg_icon('plus', class='w-6 h-6 stroke-2') }}
+          <span class="hidden md:block">{{ t('create') }}</span>
+</a>      </open-modal-mobile>
+  </div>
+</div>
+{% if show_tabs %}
+  <div class="flex items-center flex-col md:flex-row md:flex-wrap gap-2 mb-4">
+    <div class="hidden md:flex md:items-end gap-2 md:w-fit">
+      <a href="{{ filters.status_urls.all }}" class="{{ 'border-neutral-300' if status else 'border-neutral-700' }} flex h-10 px-2 py-1 text-lg items-center justify-between border text-center text-neutral font-semibold rounded-xl w-full md:w-48 hover:border-neutral-600">
+        <div class="flex items-center space-x-1">
+          {{ svg_icon('list', class='w-5 h-5') }}
+          <span class="font-normal">{{ t('all') }}</span>
+        </div>
+      </a>
+      <a href="{{ filters.status_urls.pending }}" class="{{ 'border-neutral-700' if status == 'pending' else 'border-neutral-300' }} flex h-10 px-2 py-1 text-lg items-center justify-between border text-center text-neutral font-semibold rounded-xl w-full md:w-48 hover:border-neutral-600">
+        <div class="flex items-center space-x-1">
+          {{ svg_icon('clock', class='w-5 h-5') }}
+          <span class="font-normal">{{ t('pending') }}</span>
+        </div>
+      </a>
+      <a href="{{ filters.status_urls.completed }}" class="{{ 'border-neutral-700' if status == 'completed' else 'border-neutral-300' }} flex h-10 px-2 py-1 text-lg items-center justify-between border text-center text-neutral font-semibold rounded-xl w-full md:w-48 hover:border-neutral-600">
+        <div class="flex items-center space-x-1">
+          {{ svg_icon('circle_check', class='w-5 h-5') }}
+          <span class="font-normal">{{ t('completed') }}</span>
+        </div>
+      </a>
+    </div>
+    <div class="flex items-center md:items-end gap-2 w-full md:w-fit">
+      {% include "submissions_filters/_applied_filters.html" %}
+      {% include "submissions_filters/_filter_button.html" %}
+    </div>
+  </div>
+{% endif %}
+{% if pagy.count > 0 %}
+  <div class="space-y-4">
+    {% with with_template = true, archived = false %}{% for submission in submissions %}{% include "templates/_submission.html" %}{% endfor %}{% endwith %}
+  </div>
+{% endif %}
+{% if not q and not status and not filter_present and pagy.count < 5 %}
+  {% include "templates/_dropzone.html" %}
+{% endif %}
+{% if submissions or (not q and not filter_present) %}
+  {% if pagy.pages > 1 %}
+    {% with items_name = 'submissions', left_additional_html = view_archived_html, right_additional_html = none %}{% include "shared/_pagination.html" %}{% endwith %}
+  {% else %}
+    <div class="mt-2">
+      {{ view_archived_html | safe }}
+    </div>
+  {% endif %}
+{% elif q or filter_present %}
+  <div class="text-center">
+    <div class="mt-16 text-3xl font-semibold">
+      {{ t('submissions_not_found') }}
+    </div>
+  </div>
+{% endif %}
+{% endblock %}

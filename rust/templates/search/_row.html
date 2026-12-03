@@ -1,0 +1,18 @@
+{#- Port of app/views/search/_row.html.erb. Locals: `row` (`href`, `icon`, `title`,
+    `subtitle`, `badge`, `badge_class`, `date`, `native_title`). -#}
+<a href="{{ row.href }}" data-turbo-frame="_top" class="flex items-center gap-3 pl-4 py-3 min-h-14" style="padding-right: 20px;" data-native-title="{{ row.native_title if row.native_title is defined else row.title }}" data-native-actions="">
+  {{ svg_icon(row.icon, class='w-6 h-6 shrink-0') }}
+  <div class="min-w-0 flex-1 items-center" style="display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: 8px;">
+    <div class="truncate" style="grid-column: {{ '1' if row.badge or not row.subtitle else '1 / span 2' }}; grid-row: {{ '1' if row.subtitle else '1 / span 2' }};">{{ row.title }}</div>
+    {% if row.subtitle %}
+      <div class="text-xs text-base-content/60 truncate" style="grid-column: 1; grid-row: 2;">{{ row.subtitle }}</div>
+    {% endif %}
+    {% if row.badge %}
+      <span class="badge badge-sm {{ row.badge_class }} bg-opacity-50 uppercase font-semibold justify-self-end" style="grid-column: 2; grid-row: 1; font-size: 10px;">{{ row.badge }}</span>
+    {% endif %}
+    {% if row.date %}
+      <span class="text-xs text-base-content/60 justify-self-end" style="grid-column: 2; grid-row: {{ '2' if row.badge or row.subtitle else '1 / span 2' }};">{{ row.date }}</span>
+    {% endif %}
+  </div>
+</a>
+

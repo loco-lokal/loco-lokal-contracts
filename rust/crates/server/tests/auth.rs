@@ -297,7 +297,9 @@ async fn signs_in_with_a_rails_password_and_out_again(db: PgPool) {
     let user_id = insert_user(&db, account_id, "ana@example.test").await;
     let mut client = Client::new(db.clone()).await;
 
-    let redirect = client.get("/").await;
+    // `/` shows the landing page when signed out; other pages redirect to sign in.
+    assert_eq!(client.get("/").await.status, StatusCode::OK);
+    let redirect = client.get("/templates").await;
     assert_eq!(redirect.location(), "http://localhost:3000/sign_in");
     let page = client.get("/sign_in").await;
     assert!(
@@ -315,7 +317,7 @@ async fn signs_in_with_a_rails_password_and_out_again(db: PgPool) {
 
     let ok = sign_in(&mut client, "ANA@example.test ", RAILS_PASSWORD).await;
     assert_eq!(ok.status, StatusCode::SEE_OTHER);
-    assert_eq!(ok.location(), "/");
+    assert_eq!(ok.location(), "/templates");
 
     let (failed_attempts, ip_count): (i32, i32) =
         sqlx::query_as("SELECT failed_attempts, sign_in_count FROM users WHERE id = $1")
@@ -354,8 +356,9 @@ async fn signs_in_with_a_rails_password_and_out_again(db: PgPool) {
         .await
         .unwrap();
     assert_eq!(sessions, 0);
+    assert_eq!(client.get("/").await.status, StatusCode::OK);
     assert_eq!(
-        client.get("/").await.location(),
+        client.get("/templates").await.location(),
         "http://localhost:3000/sign_in"
     );
     assert_eq!(
@@ -375,11 +378,11 @@ async fn returns_to_the_requested_page_after_sign_in(db: PgPool) {
 
     client.get("/up?x=1").await;
     assert_eq!(
-        client.get("/?tab=archived").await.location(),
+        client.get("/templates?tab=archived").await.location(),
         "http://localhost:3000/sign_in"
     );
     let ok = sign_in(&mut client, "ana@example.test", RAILS_PASSWORD).await;
-    assert_eq!(ok.location(), "/?tab=archived");
+    assert_eq!(ok.location(), "/templates?tab=archived");
 }
 
 #[sqlx::test(

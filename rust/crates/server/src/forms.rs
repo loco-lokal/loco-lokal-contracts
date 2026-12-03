@@ -2,10 +2,13 @@
 //!
 //! - `Rack::MethodOverride`: a POST form with `_method=put|patch|delete` is routed as that
 //!   method (`button_to ... method: :delete`, `form_for` updates).
-//! - `protect_from_forgery with: :exception`: unsafe requests outside `/api` need a valid
-//!   authenticity token, from the `X-CSRF-Token` header (Turbo, Vue) or the
-//!   `authenticity_token` field of a URL-encoded form, and a matching `Origin` header when
-//!   one is sent. Multipart forms (the signing form) may send the token as a field.
+//! - `protect_from_forgery with: :exception` ([`csrf_layer`], on routed requests only, as
+//!   Rails answers unrouted ones with a 404 first): unsafe requests outside `/api` need a
+//!   valid authenticity token, from the `X-CSRF-Token` header (Turbo, Vue) or the
+//!   `authenticity_token` field of a URL-encoded form or JSON body, and a matching
+//!   `Origin` header when one is sent. Multipart forms (the signing form) may send the
+//!   token as a field. A JSON body that does not parse fails as
+//!   `ActionDispatch::Http::Parameters::ParseError` (400) when the check reads it.
 //!
 //! URL-encoded bodies are buffered (up to [`MAX_FORM_BYTES`]) and multipart bodies (up to
 //! the API limit), then handed on unchanged.
@@ -24,9 +27,13 @@ pub const MAX_FORM_BYTES: usize = 10 * 1024 * 1024;
 
 /// Paths without CSRF protection: `ActionController::API` controllers (`/api` and the
 /// signing form's `view`, `click_email`, `upload` and `prefill_attachments` endpoints) and
-/// `SendSubmissionEmailController`.
+/// `SendSubmissionEmailController`, and the enterprise paths (unrouted in Rails).
 fn csrf_exempt(path: &str) -> bool {
-    if path == "/api" || path.starts_with("/api/") || path == "/send_submission_email" {
+    if path == "/api"
+        || path.starts_with("/api/")
+        || path == "/send_submission_email"
+        || crate::routes::ENTERPRISE_PATHS.contains(&path)
+    {
         return true;
     }
     path.strip_prefix("/s/")
@@ -51,11 +58,12 @@ fn is_urlencoded(headers: &HeaderMap) -> bool {
         })
 }
 
-/// Must run inside the session layer and outside the router.
-pub async fn forms_layer(State(state): State<AppState>, request: Request, next: Next) -> Response {
+/// Must run outside the router, so that the overridden method is routed.
+pub async fn forms_layer(request: Request, next: Next) -> Response {
     let (mut parts, body) = request.into_parts();
 
     let mut form_token = None;
+    let mut method_param: Option<String> = None;
     let boundary = (parts.method == Method::POST)
         .then(|| crate::api::params::multipart_boundary(&parts.headers))
         .flatten();
@@ -65,12 +73,8 @@ pub async fn forms_layer(State(state): State<AppState>, request: Request, next: 
         };
         if let Ok((fields, _)) = crate::api::params::parse_multipart(bytes.clone(), &boundary).await
         {
-            if let Some(method) = fields
-                .get("_method")
-                .and_then(serde_json::Value::as_str)
-                .and_then(override_method)
-            {
-                parts.method = method;
+            if let Some(value) = fields.get("_method") {
+                method_param = Some(value.as_str().unwrap_or_default().to_owned());
             }
             form_token = fields
                 .get("authenticity_token")
@@ -85,11 +89,7 @@ pub async fn forms_layer(State(state): State<AppState>, request: Request, next: 
 
         for (key, value) in form_urlencoded::parse(&bytes) {
             match key.as_ref() {
-                "_method" => {
-                    if let Some(method) = override_method(&value) {
-                        parts.method = method;
-                    }
-                }
+                "_method" => method_param = Some(value.into_owned()),
                 "authenticity_token" => form_token = Some(value.into_owned()),
                 _ => {}
             }
@@ -99,43 +99,104 @@ pub async fn forms_layer(State(state): State<AppState>, request: Request, next: 
         body
     };
 
-    if !matches!(parts.method, Method::GET | Method::HEAD | Method::OPTIONS)
-        && !csrf_exempt(parts.uri.path())
-    {
-        let Some(session) = parts.extensions.get::<Session>().cloned() else {
-            return AppError::Internal(anyhow::anyhow!("session layer is not installed"))
-                .into_response();
-        };
-
-        let header_token = parts
-            .headers
-            .get("x-csrf-token")
-            .and_then(|v| v.to_str().ok())
-            .map(str::to_owned);
-
-        let token_ok = session.has_csrf_secret()
-            && header_token
-                .iter()
-                .chain(form_token.iter())
-                .any(|token| loco_rails_compat::csrf::verify(&session.csrf_secret(), token));
-
-        if !token_ok || !origin_ok(&parts.headers, state.config.force_ssl) {
-            tracing::warn!(path = parts.uri.path(), "invalid authenticity token");
-            // ActionController::InvalidAuthenticityToken is rendered as 422.
-            return AppError::Status(StatusCode::UNPROCESSABLE_ENTITY).into_response();
+    // `Rack::MethodOverride`: the `_method` parameter, else the `X-HTTP-Method-Override`
+    // header, of a POST.
+    if parts.method == Method::POST {
+        let value = method_param.or_else(|| {
+            parts
+                .headers
+                .get("x-http-method-override")
+                .and_then(|v| v.to_str().ok())
+                .map(str::to_owned)
+        });
+        if let Some(method) = value.as_deref().and_then(override_method) {
+            parts.method = method;
         }
     }
-
+    parts.extensions.insert(FormToken(form_token));
     next.run(Request::from_parts(parts, body)).await
 }
 
-fn override_method(value: &str) -> Option<Method> {
-    match value.to_ascii_uppercase().as_str() {
-        "PUT" => Some(Method::PUT),
-        "PATCH" => Some(Method::PATCH),
-        "DELETE" => Some(Method::DELETE),
-        _ => None,
+/// The `authenticity_token` of a URL-encoded or multipart form, read by [`forms_layer`].
+#[derive(Clone)]
+struct FormToken(Option<String>);
+
+fn is_json(headers: &HeaderMap) -> bool {
+    headers
+        .get(header::CONTENT_TYPE)
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.split(';').next())
+        .is_some_and(|m| m.trim().eq_ignore_ascii_case("application/json"))
+}
+
+/// The CSRF check, as a route layer so that only routed requests are checked.
+pub async fn csrf_layer(State(state): State<AppState>, request: Request, next: Next) -> Response {
+    if matches!(
+        *request.method(),
+        Method::GET | Method::HEAD | Method::OPTIONS
+    ) || csrf_exempt(request.uri().path())
+    {
+        return next.run(request).await;
     }
+    let (parts, body) = request.into_parts();
+    let Some(session) = parts.extensions.get::<Session>().cloned() else {
+        return AppError::Internal(anyhow::anyhow!("session layer is not installed"))
+            .into_response();
+    };
+    let verify = |token: &str| {
+        session.has_csrf_secret() && loco_rails_compat::csrf::verify(&session.csrf_secret(), token)
+    };
+    let header_token = parts
+        .headers
+        .get("x-csrf-token")
+        .and_then(|v| v.to_str().ok())
+        .map(str::to_owned);
+    let form_token = parts
+        .extensions
+        .get::<FormToken>()
+        .and_then(|t| t.0.clone());
+    let mut token_ok = header_token
+        .iter()
+        .chain(form_token.iter())
+        .any(|t| verify(t));
+
+    let mut body = body;
+    if !token_ok && is_json(&parts.headers) {
+        // `params[:authenticity_token]` parses the JSON body.
+        let Ok(bytes) = to_bytes(body, crate::api::params::MAX_BODY_BYTES).await else {
+            return StatusCode::PAYLOAD_TOO_LARGE.into_response();
+        };
+        if !bytes.iter().all(u8::is_ascii_whitespace) {
+            match serde_json::from_slice::<serde_json::Value>(&bytes) {
+                Ok(value) => {
+                    token_ok = value
+                        .get("authenticity_token")
+                        .and_then(serde_json::Value::as_str)
+                        .is_some_and(verify);
+                }
+                Err(_) => return crate::errors::parse_error(),
+            }
+        }
+        body = Body::from(bytes);
+    }
+
+    if !token_ok || !origin_ok(&parts.headers, state.config.force_ssl) {
+        tracing::warn!(path = parts.uri.path(), "invalid authenticity token");
+        // ActionController::InvalidAuthenticityToken is rendered as 422.
+        return AppError::Status(StatusCode::UNPROCESSABLE_ENTITY).into_response();
+    }
+    next.run(Request::from_parts(parts, body)).await
+}
+
+/// `Rack::MethodOverride::HTTP_METHODS`.
+fn override_method(value: &str) -> Option<Method> {
+    let value = value.to_ascii_uppercase();
+    [
+        "GET", "HEAD", "PUT", "POST", "DELETE", "OPTIONS", "PATCH", "LINK", "UNLINK",
+    ]
+    .contains(&value.as_str())
+    .then(|| Method::from_bytes(value.as_bytes()).ok())
+    .flatten()
 }
 
 /// `forgery_protection_origin_check`: an `Origin` header, when present, must be this
@@ -207,6 +268,7 @@ mod tests {
     fn overrides_only_known_methods() {
         assert_eq!(override_method("delete"), Some(Method::DELETE));
         assert_eq!(override_method("PATCH"), Some(Method::PATCH));
-        assert_eq!(override_method("get"), None);
+        assert_eq!(override_method("get"), Some(Method::GET));
+        assert_eq!(override_method("bogus"), None);
     }
 }

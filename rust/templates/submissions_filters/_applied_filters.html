@@ -1,0 +1,97 @@
+{#- Port of app/views/submissions_filters/_applied_filters.html.erb (outside the Hotwire
+    Native apps, without `with_default_status` and the counts). Locals: `filters` (see
+    `dashboard::filters::Applied`). -#}
+{%- set f = filters -%}
+{%- macro remove_link(url) -%}
+<a class="rounded-lg ml-1 shrink-0 hover:bg-base-content hover:text-white" href="{{ url }}">
+        {{ svg_icon('x', class='w-5 h-5') }}
+</a>
+{%- endmacro -%}
+{%- macro date_chip(name, icon, chip) -%}
+    <div class="order-{{ f.order[name] }} md:order-none md:tooltip tooltip-no-touch tooltip-bottom flex md:flex h-10 px-2 py-1 text-base md:text-lg items-center justify-between border text-center text-neutral font-semibold rounded-xl shrink-0 max-w-[60vw] md:w-36 border-neutral-700" data-tip="{{ t(name) }}">
+      <a data-turbo-frame="modal" data-native-modal="medium" aria-label="{{ t(name) }}" class="flex items-center space-x-1 flex-1 min-w-0 pr-1" href="{{ chip.modal_url }}">
+        {{ svg_icon(icon, class='w-5 h-5 shrink-0') }}
+        <span class="flex flex-col font-normal text-left md:text-center text-xs">
+          {% if chip.same %}
+            <span>{{ chip.from }}</span>
+          {% else %}
+            <span>{{ chip.from }}</span>
+            <span>{{ chip.to }}</span>
+          {% endif %}
+        </span>
+</a>      {{ remove_link(chip.remove_url) }}    </div>
+{%- endmacro -%}
+{% if f.with_status_dropdown %}
+  <native-menu class="dropdown md:hidden shrink-0">
+    <label tabindex="0" class="cursor-pointer flex h-10 px-2 py-1 space-x-1 text-base items-center border text-neutral rounded-xl {{ 'border-neutral-300' if f.current_status == 'all' else 'border-neutral-700' }}">
+      {{ svg_icon(f.current_status_icon, class='w-5 h-5 shrink-0') }}
+      <span>{{ t(f.current_status) }}</span>
+      {{ svg_icon('chevron_down', class='w-4 h-4 shrink-0') }}
+    </label>
+    <ul tabindex="0" class="z-10 dropdown-content p-2 mt-2 shadow menu text-base bg-base-100 rounded-box" style="min-width: 180px;">
+      {% for item in [['all', 'list'], ['pending', 'clock'], ['completed', 'circle_check']] %}
+      <li>
+        <native-menu-action data-icon="{{ item[1] }}" data-label="{{ t(item[0]) }}" data-selected="{{ (f.current_status == item[0]) | lower }}" class="grid-cols-1 p-0 {% if f.current_status == item[0] %}bg-base-200{% endif %}">
+          <a class="flex items-center gap-2 px-4 py-2" aria-label="{{ t(item[0]) }}" href="{{ f.status_urls[item[0]] }}">
+            {{ svg_icon(item[1], class='w-5 h-5 shrink-0') }}
+            <span>{{ t(item[0]) }}</span>
+</a>        </native-menu-action>
+      </li>
+      {% endfor %}
+    </ul>
+  </native-menu>
+{% endif %}
+{% if f.has_chips or f.status_icon %}
+  <scroll-fade class="flex items-center gap-2 overflow-x-auto flex-1 min-w-0 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden [&::-webkit-scrollbar]:h-0 [&::-webkit-scrollbar]:w-0 md:contents {% if f.with_status_dropdown %}max-md:hidden{% endif %}">
+    {% if f.with_status_button and not f.with_status_dropdown %}
+      <a href="{{ f.modal_urls.status }}" data-turbo-frame="modal" data-native-modal="medium" aria-label="{{ t('status') }}" class="order-none md:hidden flex h-10 px-2 py-1 space-x-1 text-base items-center border text-neutral rounded-xl shrink-0 {{ 'border-neutral-300' if f.current_status == 'all' else 'border-neutral-700' }}">
+        {{ svg_icon(f.current_status_icon, class='w-5 h-5 shrink-0') }}
+        <span>{{ t(f.current_status) }}</span>
+        {{ svg_icon('chevron_down', class='w-4 h-4 shrink-0') }}
+      </a>
+    {% endif %}
+  {% if f.status_icon %}
+    <div class="order-none flex h-10 px-2 py-1 text-base md:text-lg items-center justify-between border text-center text-neutral font-semibold rounded-xl shrink-0 max-w-[60vw] md:w-36 border-neutral-700 ">
+      <a data-turbo-frame="modal" data-native-modal="medium" aria-label="{{ t('status') }}" class="flex items-center space-x-1 flex-1 min-w-0 pr-1" href="{{ f.remove_modal_urls.status }}">
+        {{ svg_icon(f.status_icon, class='w-5 h-5 shrink-0') }}
+        <span class="font-normal truncate">{{ t(f.status) }}</span>
+</a>      {{ remove_link(f.without.status) }}    </div>
+  {% endif %}
+  {% if f.archived %}
+    <div class="order-{{ f.order.archived }} md:order-none flex md:flex h-10 px-2 py-1 text-base md:text-lg items-center justify-between border text-center text-neutral font-semibold rounded-xl shrink-0 max-w-[60vw] md:w-36 border-neutral-700">
+      <span class="flex items-center space-x-1 flex-1 min-w-0 pr-1">
+        {{ svg_icon('archive', class='w-5 h-5 shrink-0') }}
+        <span class="font-normal truncate">{{ t('archived') }}</span>
+      </span>
+      {{ remove_link(f.without.archived) }}    </div>
+  {% endif %}
+  {% if f.template_name is not none %}
+    <div class="order-{{ f.order.template }} md:order-none flex md:flex h-10 px-2 py-1 text-base md:text-lg items-center justify-between border text-center text-neutral font-semibold rounded-xl shrink-0 max-w-[60vw] md:w-36 border-neutral-700">
+      <span class="flex items-center space-x-1 flex-1 min-w-0 pr-1">
+        {{ svg_icon('layout_grid', class='w-5 h-5 shrink-0') }}
+        <span class="font-normal truncate">{{ f.template_name }}</span>
+      </span>
+      {{ remove_link(f.without.template_id) }}    </div>
+  {% endif %}
+  {% if f.folder %}
+    <div class="order-{{ f.order.folder }} md:order-none md:tooltip tooltip-no-touch tooltip-bottom flex md:flex h-10 px-2 py-1 text-base md:text-lg items-center justify-between border text-center text-neutral font-semibold rounded-xl shrink-0 max-w-[60vw] md:w-36 border-neutral-700" data-tip="{{ t('folder') }}">
+      <a data-turbo-frame="modal" data-native-modal="medium" aria-label="{{ t('folder') }}" class="flex items-center space-x-1 flex-1 min-w-0 pr-1" href="{{ f.remove_modal_urls.folder }}">
+        {{ svg_icon('folder', class='w-5 h-5 shrink-0') }}
+        <span class="font-normal truncate">{{ f.folder }}</span>
+</a>      {{ remove_link(f.without.folder) }}    </div>
+  {% endif %}
+  {% if f.author %}
+    <div class="order-{{ f.order.author }} md:order-none md:tooltip tooltip-no-touch tooltip-bottom flex md:flex h-10 px-2 py-1 text-base md:text-lg items-center justify-between border text-center text-neutral font-semibold rounded-xl shrink-0 max-w-[60vw] md:w-36 border-neutral-700" data-tip="{{ t('author') }}">
+      <a data-turbo-frame="modal" data-native-modal="medium" aria-label="{{ t('author') }}" class="flex items-center space-x-1 flex-1 min-w-0 pr-1" href="{{ f.remove_modal_urls.author }}">
+        {{ svg_icon('user', class='w-5 h-5 shrink-0') }}
+        <span class="font-normal truncate">{{ f.author_name }}</span>
+</a>      {{ remove_link(f.without.author) }}    </div>
+  {% endif %}
+  {% if f.completed_at %}
+{{ date_chip('completed_at', 'calendar_check', f.completed_at) }}
+  {% endif %}
+  {% if f.created_at %}
+{{ date_chip('created_at', 'calendar', f.created_at) }}
+  {% endif %}
+  </scroll-fade>
+{% endif %}

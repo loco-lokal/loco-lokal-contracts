@@ -2,7 +2,6 @@
 //! for browsers, `{"status": …, "error": …}` JSON for API and JSON requests.
 
 use axum::{
-    Json,
     extract::{Request, State},
     http::{HeaderMap, HeaderValue, StatusCode, header},
     response::{Html, IntoResponse, Response},
@@ -67,6 +66,22 @@ pub struct ErrorPage;
 #[derive(Clone, Copy)]
 pub struct Unrouted;
 
+/// The message of `ActionDispatch::Http::Parameters::ParseError`, which
+/// `ErrorsController` shows in its JSON.
+#[derive(Clone, Copy)]
+pub struct ParseError;
+
+const PARSE_ERROR_MESSAGE: &str = "Error occurred while parsing request parameters";
+
+/// The 400 of a request body that does not parse, in the request's format.
+pub(crate) fn parse_error() -> Response {
+    let mut response = StatusCode::BAD_REQUEST.into_response();
+    response.extensions_mut().insert(ErrorPage);
+    response.extensions_mut().insert(Unrouted);
+    response.extensions_mut().insert(ParseError);
+    response
+}
+
 /// Middleware that replaces marked error responses with the HTML or JSON error body.
 pub async fn error_page_layer(
     State(state): State<AppState>,
@@ -86,7 +101,11 @@ pub async fn error_page_layer(
     } else {
         wants_json
     };
-    render_error(&state, response.status(), json)
+    let message = response
+        .extensions()
+        .get::<ParseError>()
+        .map(|_| PARSE_ERROR_MESSAGE);
+    render_error(&state, response.status(), json, message)
 }
 
 /// `request.format` for `respond_to { json; any }`: a `.json` path, else the `Accept`
@@ -128,9 +147,18 @@ fn wants_json(path: &str, headers: &HeaderMap) -> bool {
             .is_some_and(|accept| accept.contains("application/json"))
 }
 
-fn render_error(state: &AppState, status: StatusCode, json: bool) -> Response {
+fn render_error(
+    state: &AppState,
+    status: StatusCode,
+    json: bool,
+    message: Option<&str>,
+) -> Response {
     if json {
-        let mut response = (status, Json(json!({ "status": status.as_u16() }))).into_response();
+        let body = match message {
+            Some(message) => json!({ "status": status.as_u16(), "error": message }),
+            None => json!({ "status": status.as_u16() }),
+        };
+        let mut response = crate::api::render(status, &body);
         let headers = response.headers_mut();
         for (name, value) in [
             ("access-control-allow-origin", "*"),
@@ -168,7 +196,7 @@ fn render_error(state: &AppState, status: StatusCode, json: bool) -> Response {
 }
 
 /// `ActionDispatch::ShowExceptions#render_exception` when the error page itself fails.
-fn failsafe() -> Response {
+pub(crate) fn failsafe() -> Response {
     let mut response = (
         StatusCode::INTERNAL_SERVER_ERROR,
         "500 Internal Server Error\nIf you are the administrator of this website, then please \

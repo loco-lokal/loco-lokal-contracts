@@ -1,6 +1,5 @@
 //! Route handlers, grouped like the Rails controllers they port.
 
-pub mod dashboard;
 pub mod passwords;
 pub mod sessions;
 pub mod setup;
@@ -45,7 +44,7 @@ pub(crate) async fn verify_password(password: String, encrypted: String) -> anyh
 
 /// `ErrorsController::ENTERPRISE_PATHS`: unrouted requests to these paths answer 404
 /// with a message instead of the plain error.
-const ENTERPRISE_PATHS: &[&str] = &[
+pub(crate) const ENTERPRISE_PATHS: &[&str] = &[
     "/submissions/html",
     "/api/submissions/html",
     "/templates/html",
@@ -80,7 +79,20 @@ async fn enterprise_feature() -> axum::response::Response {
 
 pub fn router() -> Router<AppState> {
     Router::new()
-        .route("/", get(dashboard::index))
+        .route("/", get(crate::dashboard::index))
+        .route("/dashboard", get(crate::dashboard::index))
+        .route(
+            "/templates",
+            post(crate::templates::builder::create).get(crate::dashboard::templates::index),
+        )
+        .route("/submissions", get(crate::dashboard::submissions::index))
+        .route(
+            "/submissions_filters/{name}",
+            get(crate::dashboard::filters::show),
+        )
+        .route("/search", get(crate::dashboard::search::index))
+        .route("/manifest", get(crate::dashboard::manifest))
+        .route("/manifest.json", get(crate::dashboard::manifest_json))
         .route("/setup", get(setup::index).post(setup::create))
         .route("/sign_in", get(sessions::new).post(sessions::create))
         .route("/sign_out", axum::routing::delete(sessions::destroy))
@@ -125,7 +137,6 @@ pub fn router() -> Router<AppState> {
             post(crate::templates::detect_fields::create),
         )
         .route("/templates/new", get(crate::templates::builder::new))
-        .route("/templates", post(crate::templates::builder::create))
         .route(
             "/templates/{id}",
             axum::routing::put(crate::templates::builder::update)
