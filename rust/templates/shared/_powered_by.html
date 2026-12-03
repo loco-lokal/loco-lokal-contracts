@@ -1,6 +1,11 @@
-{#- Port of app/views/shared/_powered_by.html.erb (without the signed-documents counter) -#}
+{#- Port of app/views/shared/_powered_by.html.erb. With `with_counter`, `signed_count` is
+    `CompletedSubmitter.distinct.count(:submission_id)`. -#}
 <div class="text-center px-2">
-  {{ t('powered_by') }}
+  {% if with_counter is defined and with_counter and signed_count > 1 %}
+    {{ t('count_documents_signed_with_html', count=signed_count) | safe }}
+  {% else %}
+    {{ t('powered_by') }}
+  {% endif %}
   {{ product_name }} - {{ t('open_source_documents_software') }}
   &middot;
   <a href="{{ source_code_url }}" class="underline" target="_blank" rel="noopener noreferrer">{{ t('agency.source_code') }}</a>

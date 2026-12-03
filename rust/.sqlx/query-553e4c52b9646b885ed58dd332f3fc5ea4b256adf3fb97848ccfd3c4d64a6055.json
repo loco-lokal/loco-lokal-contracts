@@ -1,0 +1,119 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT t.id, t.name, t.created_at, f.name AS folder_name,\n                  p.name AS \"folder_parent_name?\", u.email AS author_email,\n                  u.first_name AS author_first_name, u.last_name AS author_last_name\n           FROM templates t\n           JOIN template_folders f ON f.id = t.folder_id\n           LEFT JOIN template_folders p ON p.id = f.parent_folder_id\n           JOIN users u ON u.id = t.author_id\n           WHERE t.account_id = $1\n             AND (CASE WHEN $2 THEN t.archived_at IS NOT NULL ELSE t.archived_at IS NULL END)\n             AND ($3::bigint[] IS NULL OR t.folder_id = ANY($3))\n             AND ($4::bigint IS NULL OR t.author_id = $4)\n             AND ($5::bigint[] IS NULL OR t.id = ANY($5))\n             AND ($6::text IS NULL OR LOWER(t.name) ILIKE $6)\n           ORDER BY t.id DESC\n           LIMIT $7 OFFSET $8",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "templates",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "templates",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "created_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "templates",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "folder_name",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "template_folders",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "folder_parent_name?",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "template_folders",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "author_email",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "email"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "author_first_name",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "first_name"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "author_last_name",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "last_name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Bool",
+        "Int8Array",
+        "Int8",
+        "Int8Array",
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "553e4c52b9646b885ed58dd332f3fc5ea4b256adf3fb97848ccfd3c4d64a6055"
+}

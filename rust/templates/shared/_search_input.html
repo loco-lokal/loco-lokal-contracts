@@ -13,7 +13,7 @@
       </div>
     {% endif %}
     <search-input class="group flex items-center max-md:focus-within:flex-1 {% if search.q %}max-md:flex-1{% endif %}">
-      <input id="search" name="q" value="{{ search.q or '' }}" enterkeyhint="search" class="input text-lg pr-10 -mr-12 w-0 md:w-60 max-md:group-focus-within:w-full {% if search.q %}pl-8 input-outlined w-full{% endif %}" placeholder="{{ placeholder or '' }}">
+      <input id="search" name="q" value="{{ search.value if search.value is defined else (search.q or '') }}" enterkeyhint="search" class="input text-lg pr-10 -mr-12 w-0 md:w-60 max-md:group-focus-within:w-full {% if search.q %}pl-8 input-outlined w-full{% endif %}" placeholder="{{ placeholder or '' }}">
       <button type="submit" title="{{ t('search') }}" class="btn btn-ghost btn-circle">
         <span class="enabled">
           {{ svg_icon('search', class='w-6 h-6 stroke-2') }}

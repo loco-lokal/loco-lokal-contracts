@@ -4,6 +4,7 @@ pub mod api;
 pub mod auth;
 pub mod config;
 pub mod cookies;
+pub mod dashboard;
 pub mod disk;
 pub mod email_variables;
 pub mod errors;
@@ -71,6 +72,10 @@ pub fn router(state: AppState) -> Router {
     let pages = Router::new()
         .merge(routes::router())
         .route("/up", get(up))
+        .route_layer(middleware::from_fn_with_state(
+            state.clone(),
+            forms::csrf_layer,
+        ))
         // Rails answers an unrouted method with a 404, never a 405.
         .method_not_allowed_fallback(not_found)
         .fallback(not_found)
@@ -79,10 +84,7 @@ pub fn router(state: AppState) -> Router {
     // Method override must happen before routing, so these wrap the routed app.
     let pages = Router::new()
         .fallback_service(pages)
-        .layer(middleware::from_fn_with_state(
-            state.clone(),
-            forms::forms_layer,
-        ))
+        .layer(middleware::from_fn(forms::forms_layer))
         .layer(middleware::from_fn_with_state(
             state.clone(),
             session::session_layer,

@@ -1,0 +1,243 @@
+{#- Port of app/views/templates/_submission.html.erb (outside the Hotwire Native apps), for
+    `{% for submission in submissions %}{% include %}{% endfor %}`. Locals: `submission`
+    (see `dashboard::submissions::card`), `with_template`, `archived`. -#}
+{% import "shared/_button_title.html" as buttons %}
+{%- set s = submission -%}
+{%- set download_title = t('download') -%}
+{%- set sign_now_title = t('sign_now') -%}
+<div id="submission_{{ s.id }}" class="bg-base-200 rounded-2xl flex flex-col lg:flex-row" data-native-title="">
+  {% if with_template %}
+    <a href="{{ '/templates/' ~ s.template.id if s.template else '/submissions/' ~ s.id }}" data-native-title="{{ s.template.name if s.template else '' }}" data-native-actions="" class="px-5 lg:pr-3 py-3 lg:pb-4 group lg:rounded-l-2xl lg:rounded-tr-none rounded-t-2xl flex lg:flex-col justify-between lg:w-52 w-full flex-shrink-0 bg-base-300/60 space-x-2 lg:space-x-0">
+      <div>
+        <div class="font-medium items-start w-full group-hover:link text-sm flex space-x-1">
+          {{ svg_icon('file_text', class='w-4 h-4 mt-0.5 flex-shrink-0') }}
+          <span style="overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;">
+            {% for item in s.name_parts %}{{ item }}<wbr>{% endfor %}
+            {{ svg_icon('arrow_right', class='w-4 h-4 sm:inline group-hover:visible invisible hidden') }}
+          </span>
+        </div>
+      </div>
+      <div class="flex-shrink-0 lg:mt-2 max-w-[50%] lg:max-w-full">
+        <div class="flex text-xs flex-col text-base-content/60  space-y-0.5">
+          <span class="flex items-center space-x-1">
+            {{ svg_icon('user', class='w-4 h-4 flex-shrink-0') }}
+            <span class="truncate">{{ s.author_name }}</span>
+          </span>
+          <span class="flex items-center space-x-1">
+            {{ svg_icon('calendar', class='w-4 h-4 flex-shrink-0') }}
+            <span>{{ s.created_at }}</span>
+          </span>
+        </div>
+      </div>
+    </a>
+  {% endif %}
+  <div class="w-full min-w-0 flex flex-col md:flex-row space-y-4 md:space-y-0 md:justify-between px-5 md:px-6 pb-5 md:items-center pt-5 relative cursor-pointer">
+    {% if s.submitters | length == 1 %}
+      {% set submitter = s.submitters[0] %}
+      <div class="min-w-0">
+        <div class="flex items-center space-x-4">
+          <span class="flex flex-col md:flex-row md:items-center gap-3 min-w-0">
+            {% if s.expired and not submitter.completed and not submitter.declined %}
+              <div class="tooltip tooltip-no-touch flex" data-tip="{{ s.expire_at }}">
+                <span class="badge badge-error md:w-32 bg-opacity-50 badge-lg uppercase text-sm max-sm:text-[13px] font-semibold">
+                  {{ t('expired') }}
+                </span>
+              </div>
+            {% else %}
+              <a href="/submissions/{{ s.id }}" class="flex z-[1]">
+                <span class="badge {{ submitter.badge }} md:w-32 badge-lg bg-opacity-50 uppercase text-sm max-sm:text-[13px] font-semibold tooltip tooltip-no-touch" data-tip="{{ submitter.status_at }}">
+                  {{ t(submitter.status) }}
+                </span>
+              </a>
+            {% endif %}
+            <span class="flex items-center z-[1] min-w-0">
+              <a href="/submissions/{{ s.id }}" class="text-lg truncate peer">
+                {{ submitter.label }}
+              </a>
+              {% if submitter.editable %}
+                <span class="pl-0.5 shrink-0 tooltip tooltip-top tooltip-no-touch max-md:before:hidden max-md:after:hidden md:opacity-0 md:hover:opacity-100 md:peer-hover:opacity-100" data-tip="{{ t('edit') }}">
+                  <open-modal-mobile>
+                    <a class="shrink-0" data-turbo-frame="modal" data-native-modal="medium" aria-label="{{ t('edit_recipient') }}" href="/submitters/{{ submitter.id }}/edit">
+                      {{ svg_icon('pencil', class='w-5 h-5') }}
+</a>                  </open-modal-mobile>
+                </span>
+              {% endif %}
+            </span>
+          </span>
+        </div>
+      </div>
+      <div class="flex space-x-2 items-center z-[1]">
+        {% if submitter.completed %}
+          <div class="flex-1 min-w-0 md:flex-none">
+            <div class="w-full md:w-fit">
+              <download-button data-src="/submissions/{{ s.id }}/download" class="btn btn-sm max-sm:text-[13px] btn-neutral text-white w-full md:w-36">
+                <span class="flex items-center justify-center space-x-1 {% if download_title | length < 11 %}md:space-x-2{% endif %}" data-target="download-button.defaultButton">
+                  {{ svg_icon('download', class='w-5 h-5 max-sm:w-4 max-sm:h-4 stroke-2') }}
+                  <span class="inline">{{ download_title }}</span>
+                </span>
+                <span class="flex items-center justify-center space-x-1 md:space-x-2 hidden" data-target="download-button.loadingButton">
+                  {{ svg_icon('loader', class='w-5 h-5 max-sm:w-4 max-sm:h-4 animate-spin') }}
+                  <span class="inline">{{ download_title[:-1] }}...</span>
+                </span>
+              </download-button>
+            </div>
+          </div>
+        {% elif not s.archived and not s.template_archived and not s.expired and not submitter.declined %}
+          {% if submitter.is_me %}
+            <div class="flex-1 min-w-0 md:flex-none md:w-36 flex">
+              <a href="/s/{{ submitter.slug }}" data-turbo="false" target="_blank" id="sign_yourself_button" class="btn btn-sm max-sm:text-[13px] btn-neutral btn-outline bg-white w-full md:w-36 flex z-[1]">
+                <span class="flex items-center justify-center space-x-1 md:space-x-2">
+                  {% if sign_now_title | length < 12 %}
+                    {{ svg_icon('writing_sign', class='w-4 h-4 stroke-2') }}
+                  {% endif %}
+                  <span class="inline shrink-0">{{ sign_now_title }}</span>
+                </span>
+              </a>
+            </div>
+          {% else %}
+            <div class="flex-1 min-w-0 md:flex-none">
+              {% with text = submitter.form_url, class = 'btn btn-sm max-sm:text-[13px] btn-neutral text-white md:w-36 flex z-[1]', icon = none, icon_class = 'w-6 h-6 max-sm:w-[18px] max-sm:h-[18px] text-white', copy_title = t('copy_link') if t('copy_link') | length < 10 else t('copy'), copy_title_md = t('link'), copied_title = t('copied'), copied_title_md = t('copied') %}{% include "shared/_clipboard_copy.html" %}{% endwith %}
+            </div>
+          {% endif %}
+        {% endif %}
+        <div class="flex-1 min-w-0 md:flex-none z-[1]">
+          <a href="/submissions/{{ s.id }}" class="btn btn-outline btn-sm max-sm:text-[13px] w-full md:w-24">
+            {{ t('view') }}
+          </a>
+        </div>
+        {% if not s.archived and not s.template_archived %}
+          <span data-tip="{{ t('archive') }}" class="tooltip tooltip-top tooltip-no-touch">
+            <form class="flex" method="post" action="/submissions/{{ s.id }}"><input type="hidden" name="_method" value="delete" /><button class="btn btn-outline btn-sm w-full md:w-fit" title="{{ t('archive') }}" type="submit">{{ buttons.button_title(title=none, disabled_with=none, icon=svg_icon('archive', class='w-6 h-6'), icon_disabled=svg_icon('loader', class='w-6 h-6 animate-spin')) }}
+</button><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" /></form>
+          </span>
+        {% endif %}
+        {% if archived %}
+          <span data-tip="{{ t('remove') }}" class="tooltip tooltip-top tooltip-no-touch">
+            <form class="flex" method="post" action="/submissions/{{ s.id }}?permanently=true"><input type="hidden" name="_method" value="delete" /><button class="btn btn-outline btn-sm w-full md:w-fit" title="{{ t('remove') }}" data-turbo-confirm="{{ t('submission_deletion_is_irreversible_and_will_permanently_remove_all_associated_signed_documents_with_it_are_you_sure_') }}" type="submit">{{ buttons.button_title(title=none, disabled_with=none, icon=svg_icon('trash', class='w-6 h-6'), icon_disabled=svg_icon('loader', class='w-6 h-6 animate-spin')) }}
+</button><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" /></form>
+          </span>
+        {% endif %}
+      </div>
+    {% else %}
+      <div class="space-y-1 w-full min-w-0 md:mr-2">
+        <div class="flex flex-col md:flex-row md:items-center gap-3">
+          {% if s.completed %}
+            <a href="/submissions/{{ s.id }}" class="z-[1] tooltip tooltip-no-touch flex" data-tip="{{ s.latest.status_at }}">
+              <span class="badge {{ s.latest.badge }} md:w-32 bg-opacity-50 badge-lg uppercase text-sm max-sm:text-[13px] font-semibold">
+                {{ t(s.latest.status) }}
+              </span>
+            </a>
+          {% elif s.expired %}
+            <div class="tooltip tooltip-no-touch flex" data-tip="{{ s.expire_at }}">
+              <span class="badge badge-error md:w-32 bg-opacity-50 badge-lg uppercase text-sm max-sm:text-[13px] font-semibold">
+                {{ t('expired') }}
+              </span>
+            </div>
+          {% endif %}
+          <div class="w-full min-w-0 {{ 'space-y-1' if s.completed else 'space-y-4' }} md:space-y-0">
+            {% for submitter in s.submitters %}
+              <div class="relative flex justify-between items-center space-x-3">
+                <span class="flex items-center gap-2 min-w-0">
+                  {% if not s.completed and not s.expired %}
+                    <a href="/submissions/{{ s.id }}" class="z-[1] tooltip tooltip-no-touch flex shrink-0" data-tip="{{ submitter.status_at }}">
+                      <span class="badge max-md:w-6 max-md:h-6 max-md:p-0 md:w-24 {{ submitter.badge }} bg-opacity-50 uppercase text-xs font-semibold">
+                        {{ svg_icon(submitter.icon, class='w-4 h-4 md:hidden') }}
+                        <span class="hidden md:inline">{{ t(submitter.status) }}</span>
+                      </span>
+                    </a>
+                  {% endif %}
+                  <span class="flex items-center z-[1] min-w-0">
+                    <a href="/submissions/{{ s.id }}" class="text-lg truncate peer">
+                      {{ submitter.label }}
+                    </a>
+                    {% if submitter.editable %}
+                      <span class="pl-0.5 shrink-0 tooltip tooltip-top tooltip-no-touch max-md:before:hidden max-md:after:hidden md:opacity-0 md:hover:opacity-100 md:peer-hover:opacity-100" data-tip="{{ t('edit') }}">
+                        <open-modal-mobile>
+                          <a class="shrink-0" data-turbo-frame="modal" data-native-modal="medium" aria-label="{{ t('edit_recipient') }}" href="/submitters/{{ submitter.id }}/edit">
+                            {{ svg_icon('pencil', class='w-5 h-5') }}
+</a>                        </open-modal-mobile>
+                      </span>
+                    {% endif %}
+                  </span>
+                </span>
+                {% if submitter.completed and not s.completed %}
+                  <download-button data-src="/submitters/{{ submitter.id }}/download" class="btn btn-xs btn-neutral text-white w-12 md:w-36 shrink-0 z-[1]">
+                    <span class="flex items-center justify-center space-x-1 md:space-x-2" data-target="download-button.defaultButton">
+                      {{ svg_icon('download', class='w-4 h-4 stroke-2') }}
+                      <span class="hidden md:inline">{{ download_title }}</span>
+                    </span>
+                    <span class="flex items-center justify-center space-x-1 md:space-x-2 hidden" data-target="download-button.loadingButton">
+                      {{ svg_icon('loader', class='w-4 h-4 animate-spin') }}
+                      <span class="hidden md:inline">{{ download_title[:-1] }}...</span>
+                    </span>
+                  </download-button>
+                {% elif not s.template_archived and not s.archived and not s.completed and not s.expired and not submitter.declined %}
+                  <div class="relative flex items-center space-x-3 shrink-0">
+                    {% if submitter.is_me %}
+                      <a href="/s/{{ submitter.slug }}" data-turbo="false" target="_blank" id="sign_yourself_button" class="btn btn-xs btn-outline btn-neutral bg-white w-12 md:w-36 z-[1]">
+                        <span class="flex items-center justify-center space-x-1 md:space-x-2">
+                          {{ svg_icon('writing_sign', class='w-4 h-4 stroke-2 ' ~ ('md:hidden' if sign_now_title | length >= 12 else '')) }}
+                          <span class="hidden md:inline shrink-0">{{ sign_now_title }}</span>
+                        </span>
+                      </a>
+                    {% else %}
+                      {% with text = submitter.form_url, class = 'relative btn btn-xs text-xs btn-neutral text-white w-12 md:w-36 flex z-[1]', icon = none, icon_class = 'w-4 h-4 text-white', copy_title = t('copy_link'), copy_title_md = none, copied_title = t('copied'), copied_title_md = none %}{% include "shared/_clipboard_copy.html" %}{% endwith %}
+                    {% endif %}
+                  </div>
+                {% endif %}
+              </div>
+            {% endfor %}
+          </div>
+        </div>
+      </div>
+      <div class="flex space-x-2 items-center z-[1]">
+        {% if s.completed %}
+          <div class="flex-1 min-w-0 md:flex-none">
+            <div class="w-full md:w-fit">
+              <download-button data-src="/submissions/{{ s.id }}/download" class="btn btn-sm max-sm:text-[13px] btn-neutral text-white w-full md:w-36 z-[1]">
+                <span class="flex items-center justify-center space-x-1 md:space-x-2" data-target="download-button.defaultButton">
+                  {{ svg_icon('download', class='w-5 h-5 max-sm:w-4 max-sm:h-4 stroke-2') }}
+                  <span class="inline">{{ download_title }}</span>
+                </span>
+                <span class="flex items-center justify-center space-x-1 md:space-x-2 hidden" data-target="download-button.loadingButton">
+                  {{ svg_icon('loader', class='w-5 h-5 max-sm:w-4 max-sm:h-4 animate-spin') }}
+                  <span class="inline">{{ download_title[:-1] }}...</span>
+                </span>
+              </download-button>
+            </div>
+          </div>
+        {% elif not s.template_archived and not s.archived and not s.expired and s.sign_now_slug %}
+          <div class="flex-1 min-w-0 flex md:hidden">
+            <a href="/s/{{ s.sign_now_slug }}" data-turbo="false" target="_blank" class="btn btn-sm max-sm:text-[13px] btn-neutral btn-outline bg-white w-full flex z-[1]">
+              <span class="flex items-center justify-center space-x-1">
+                {% if sign_now_title | length < 12 %}
+                  {{ svg_icon('writing_sign', class='w-4 h-4 stroke-2') }}
+                {% endif %}
+                <span class="inline shrink-0">{{ sign_now_title }}</span>
+              </span>
+            </a>
+          </div>
+        {% endif %}
+        <div class="flex-1 min-w-0 md:flex-none z-[1]">
+          <a href="/submissions/{{ s.id }}" class="btn btn-outline btn-sm max-sm:text-[13px] w-full md:w-24">
+            {{ t('view') }}
+          </a>
+        </div>
+        {% if not s.archived and not s.template_archived %}
+          <span data-tip="{{ t('archive') }}" class="tooltip tooltip-top tooltip-no-touch">
+            <form class="flex" method="post" action="/submissions/{{ s.id }}"><input type="hidden" name="_method" value="delete" /><button class="btn btn-outline btn-sm w-full md:w-fit" title="{{ t('archive') }}" type="submit">{{ buttons.button_title(title=none, disabled_with=none, icon=svg_icon('archive', class='w-6 h-6'), icon_disabled=svg_icon('loader', class='w-6 h-6 animate-spin')) }}
+</button><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" /></form>
+          </span>
+        {% endif %}
+        {% if archived %}
+          <span data-tip="{{ t('remove') }}" class="tooltip tooltip-top tooltip-no-touch">
+            <form class="flex" method="post" action="/submissions/{{ s.id }}?permanently=true"><input type="hidden" name="_method" value="delete" /><button class="btn btn-outline btn-sm w-full md:w-fit" title="{{ t('remove') }}" data-turbo-confirm="{{ t('submission_deletion_is_irreversible_and_will_permanently_remove_all_associated_signed_documents_with_it_are_you_sure_') }}" type="submit">{{ buttons.button_title(title=none, disabled_with=none, icon=svg_icon('trash', class='w-6 h-6'), icon_disabled=svg_icon('loader', class='w-6 h-6 animate-spin')) }}
+</button><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" /></form>
+          </span>
+        {% endif %}
+      </div>
+    {% endif %}
+    <a href="/submissions/{{ s.id }}" class="top-0 bottom-0 left-0 right-0 absolute"></a>
+  </div>
+</div>
+

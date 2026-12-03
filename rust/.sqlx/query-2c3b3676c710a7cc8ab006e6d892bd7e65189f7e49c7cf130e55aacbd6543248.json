@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT (EXISTS (SELECT 1 FROM submissions\n                     WHERE account_id = $1 AND archived_at IS NOT NULL)\n                   OR EXISTS (SELECT 1 FROM templates t\n                     WHERE t.account_id = $1 AND t.archived_at IS NOT NULL\n                       AND EXISTS (SELECT 1 FROM submissions s WHERE s.template_id = t.id)))\n           AS \"e!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "e!",
+        "type_info": "Bool",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "2c3b3676c710a7cc8ab006e6d892bd7e65189f7e49c7cf130e55aacbd6543248"
+}

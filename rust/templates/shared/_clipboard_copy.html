@@ -1,5 +1,5 @@
 {#- Port of app/views/shared/_clipboard_copy.html.erb. Locals: `text`, `class`, `icon` (default `link`), `icon_class`,
-    `copy_title`, `copied_title` (translated). -#}
+    `copy_title`, `copied_title` (translated), `copy_title_md`, `copied_title_md`. -#}
 <clipboard-copy data-text="{{ text }}" data-copied="{{ copied_title }}">
   <label id="" class="{{ class }}">
     <input type="radio" class="peer hidden">
@@ -8,12 +8,22 @@
       <span class="hidden md:inline">
         {{ copy_title }}
       </span>
+      {% if copy_title_md is defined and copy_title_md %}
+        <span class="inline md:hidden">
+          {{ copy_title_md }}
+        </span>
+      {% endif %}
     </span>
     <span class="hidden peer-checked:flex items-center space-x-2">
       {{ svg_icon('clipboard_copy', class=icon_class) }}
       <span class="hidden md:inline">
         {{ copied_title }}
       </span>
+      {% if copied_title_md is defined and copied_title_md %}
+        <span class="inline md:hidden">
+          {{ copied_title_md }}
+        </span>
+      {% endif %}
     </span>
   </label>
 </clipboard-copy>

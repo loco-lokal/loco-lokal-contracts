@@ -1,0 +1,249 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT s.id, s.name, s.completed_at, s.created_at, s.archived_at, s.expire_at,\n                  s.template_id, s.template_submitters,\n                  t.name AS \"template_name?\", t.archived_at AS \"template_archived_at?\",\n                  t.submitters AS \"template_submitters_json?\",\n                  t.account_id AS \"template_account_id?\",\n                  a.email AS \"template_author_email?\",\n                  a.first_name AS \"template_author_first_name?\",\n                  a.last_name AS \"template_author_last_name?\",\n                  c.email AS \"created_by_email?\", c.first_name AS \"created_by_first_name?\",\n                  c.last_name AS \"created_by_last_name?\"\n           FROM submissions s\n           LEFT JOIN templates t ON t.id = s.template_id\n           LEFT JOIN users a ON a.id = t.author_id\n           LEFT JOIN users c ON c.id = s.created_by_user_id\n           WHERE s.account_id = $1\n             AND (CASE WHEN $2 THEN s.archived_at IS NOT NULL OR t.archived_at IS NOT NULL\n                       ELSE s.archived_at IS NULL AND t.archived_at IS NULL END)\n             AND (($3::bigint[] IS NULL AND $4::bigint[] IS NULL)\n                  OR s.id = ANY($3) OR s.template_id = ANY($4))\n             AND ($5::text IS NULL OR EXISTS (\n                   SELECT 1 FROM submitters r WHERE r.submission_id = s.id\n                     AND (LOWER(r.email) ILIKE $5 OR r.phone ILIKE $5 OR LOWER(r.name) ILIKE $5))\n                  OR ($18 AND LOWER(t.name) ILIKE $5))\n             AND ($6::bigint IS NULL OR s.created_by_user_id = $6)\n             AND ($7::bigint IS NULL OR s.template_id = $7)\n             AND ($8::bigint[] IS NULL OR t.folder_id = ANY($8))\n             AND (CASE $9::text\n               WHEN 'pending' THEN s.completed_at IS NULL\n                 AND (s.expire_at IS NULL OR s.expire_at >= (now() AT TIME ZONE 'utc'))\n               WHEN 'completed' THEN s.completed_at IS NOT NULL\n               WHEN 'declined' THEN EXISTS (SELECT 1 FROM submitters r\n                 WHERE r.submission_id = s.id AND r.declined_at IS NOT NULL)\n               WHEN 'expired' THEN s.expire_at <= (now() AT TIME ZONE 'utc')\n                 AND s.completed_at IS NULL\n               WHEN 'sent' THEN EXISTS (SELECT 1 FROM submitters r\n                 WHERE r.submission_id = s.id AND r.opened_at IS NULL\n                   AND r.completed_at IS NULL AND r.declined_at IS NULL\n                   AND r.sent_at IS NOT NULL)\n               WHEN 'opened' THEN EXISTS (SELECT 1 FROM submitters r\n                 WHERE r.submission_id = s.id AND r.completed_at IS NULL\n                   AND r.declined_at IS NULL AND r.opened_at IS NOT NULL)\n               WHEN 'partially_completed' THEN s.completed_at IS NULL AND EXISTS (\n                 SELECT 1 FROM submitters r\n                 WHERE r.submission_id = s.id AND r.completed_at IS NOT NULL)\n               ELSE true END)\n             AND ($10::timestamp IS NULL OR s.id >= COALESCE((\n                   SELECT x.id FROM submissions x WHERE x.created_at >= $10\n                   ORDER BY x.created_at, x.id LIMIT 1), 9223372036854775807))\n             AND ($11::timestamp IS NULL OR s.id <= COALESCE((\n                   SELECT x.id FROM submissions x WHERE x.created_at <= $11\n                   ORDER BY x.created_at DESC, x.id DESC LIMIT 1), 0))\n             AND (NOT $12 OR s.completed_at IS NOT NULL)\n             AND ($13::timestamp IS NULL OR s.completed_at >= $13)\n             AND ($14::timestamp IS NULL OR s.completed_at <= $14)\n           ORDER BY CASE WHEN $15 THEN s.completed_at END DESC, s.id DESC\n           LIMIT $16 OFFSET $17",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "submissions",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "submissions",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "completed_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "submissions",
+            "name": "completed_at"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "created_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "submissions",
+            "name": "created_at"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "archived_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "submissions",
+            "name": "archived_at"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "expire_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "submissions",
+            "name": "expire_at"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "template_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "submissions",
+            "name": "template_id"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "template_submitters",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "submissions",
+            "name": "template_submitters"
+          }
+        }
+      },
+      {
+        "ordinal": 8,
+        "name": "template_name?",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "templates",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 9,
+        "name": "template_archived_at?",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "templates",
+            "name": "archived_at"
+          }
+        }
+      },
+      {
+        "ordinal": 10,
+        "name": "template_submitters_json?",
+        "type_info": "Text",
+        "origin": {
+          "Table": {
+            "table": "templates",
+            "name": "submitters"
+          }
+        }
+      },
+      {
+        "ordinal": 11,
+        "name": "template_account_id?",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "templates",
+            "name": "account_id"
+          }
+        }
+      },
+      {
+        "ordinal": 12,
+        "name": "template_author_email?",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "email"
+          }
+        }
+      },
+      {
+        "ordinal": 13,
+        "name": "template_author_first_name?",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "first_name"
+          }
+        }
+      },
+      {
+        "ordinal": 14,
+        "name": "template_author_last_name?",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "last_name"
+          }
+        }
+      },
+      {
+        "ordinal": 15,
+        "name": "created_by_email?",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "email"
+          }
+        }
+      },
+      {
+        "ordinal": 16,
+        "name": "created_by_first_name?",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "first_name"
+          }
+        }
+      },
+      {
+        "ordinal": 17,
+        "name": "created_by_last_name?",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "last_name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Bool",
+        "Int8Array",
+        "Int8Array",
+        "Text",
+        "Int8",
+        "Int8",
+        "Int8Array",
+        "Text",
+        "Timestamp",
+        "Timestamp",
+        "Bool",
+        "Timestamp",
+        "Timestamp",
+        "Bool",
+        "Int8",
+        "Int8",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false,
+      true,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true,
+      false,
+      true,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      true,
+      true
+    ]
+  },
+  "hash": "cafc1e7c523f73996244a26a97edb87e3097304bc7d34d763f875649dfe5d07f"
+}

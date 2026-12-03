@@ -1,0 +1,103 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT f.id AS \"id!\", f.name AS \"name!\", f.author_id AS \"author_id!\",\n                  f.account_id AS \"account_id!\", f.archived_at, f.parent_folder_id,\n                  f.name AS \"full_name!\"\n           FROM template_folders f\n           LEFT JOIN (SELECT t.folder_id, MAX(t.updated_at) AS updated_at_max,\n                             MAX(sb.created_at) AS submission_created_at_max\n                      FROM templates t LEFT JOIN submissions sb ON sb.template_id = t.id\n                      WHERE t.account_id = $1 GROUP BY t.folder_id) u ON u.folder_id = f.id\n           WHERE f.account_id = $1 AND f.parent_folder_id IS NULL\n             AND ($2::bigint IS NULL OR f.id <> $2)\n             AND (EXISTS (SELECT 1 FROM templates t\n                          WHERE t.account_id = $1 AND t.archived_at IS NULL AND t.folder_id = f.id)\n                  OR EXISTS (SELECT 1 FROM template_folders s\n                             WHERE s.parent_folder_id = f.id AND EXISTS (\n                               SELECT 1 FROM templates t WHERE t.account_id = $1\n                                 AND t.archived_at IS NULL AND t.folder_id = s.id)))\n             AND ($3::text IS NULL OR LOWER(f.name) ILIKE $3)\n           ORDER BY\n             CASE WHEN $4 = 'name' THEN f.name END ASC,\n             CASE WHEN $4 = 'used_at' THEN\n               CASE WHEN u.submission_created_at_max > u.updated_at_max\n                    THEN u.submission_created_at_max ELSE u.updated_at_max END\n             END DESC,\n             CASE WHEN $4 NOT IN ('name', 'used_at') THEN f.id END DESC",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "template_folders",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "name!",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "template_folders",
+            "name": "name"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "author_id!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "template_folders",
+            "name": "author_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "account_id!",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "template_folders",
+            "name": "account_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "archived_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "template_folders",
+            "name": "archived_at"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "parent_folder_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "template_folders",
+            "name": "parent_folder_id"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "full_name!",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "template_folders",
+            "name": "name"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Int8",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "b5772cb7328c07b055abe370fac33f608ae14aefb50f7cd2e57c92d6cc12c406"
+}

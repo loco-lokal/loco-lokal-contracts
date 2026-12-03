@@ -1,0 +1,37 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT COUNT(*) AS \"count!\"\n           FROM submissions s\n           LEFT JOIN templates t ON t.id = s.template_id\n           WHERE s.account_id = $1\n             AND (CASE WHEN $2 THEN s.archived_at IS NOT NULL OR t.archived_at IS NOT NULL\n                       ELSE s.archived_at IS NULL AND t.archived_at IS NULL END)\n             AND (($3::bigint[] IS NULL AND $4::bigint[] IS NULL)\n                  OR s.id = ANY($3) OR s.template_id = ANY($4))\n             AND ($5::text IS NULL OR EXISTS (\n                   SELECT 1 FROM submitters r WHERE r.submission_id = s.id\n                     AND (LOWER(r.email) ILIKE $5 OR r.phone ILIKE $5 OR LOWER(r.name) ILIKE $5))\n                  OR ($15 AND LOWER(t.name) ILIKE $5))\n             AND ($6::bigint IS NULL OR s.created_by_user_id = $6)\n             AND ($7::bigint IS NULL OR s.template_id = $7)\n             AND ($8::bigint[] IS NULL OR t.folder_id = ANY($8))\n             AND (CASE $9::text\n               WHEN 'pending' THEN s.completed_at IS NULL\n                 AND (s.expire_at IS NULL OR s.expire_at >= (now() AT TIME ZONE 'utc'))\n               WHEN 'completed' THEN s.completed_at IS NOT NULL\n               WHEN 'declined' THEN EXISTS (SELECT 1 FROM submitters r\n                 WHERE r.submission_id = s.id AND r.declined_at IS NOT NULL)\n               WHEN 'expired' THEN s.expire_at <= (now() AT TIME ZONE 'utc')\n                 AND s.completed_at IS NULL\n               WHEN 'sent' THEN EXISTS (SELECT 1 FROM submitters r\n                 WHERE r.submission_id = s.id AND r.opened_at IS NULL\n                   AND r.completed_at IS NULL AND r.declined_at IS NULL\n                   AND r.sent_at IS NOT NULL)\n               WHEN 'opened' THEN EXISTS (SELECT 1 FROM submitters r\n                 WHERE r.submission_id = s.id AND r.completed_at IS NULL\n                   AND r.declined_at IS NULL AND r.opened_at IS NOT NULL)\n               WHEN 'partially_completed' THEN s.completed_at IS NULL AND EXISTS (\n                 SELECT 1 FROM submitters r\n                 WHERE r.submission_id = s.id AND r.completed_at IS NOT NULL)\n               ELSE true END)\n             AND ($10::timestamp IS NULL OR s.id >= COALESCE((\n                   SELECT x.id FROM submissions x WHERE x.created_at >= $10\n                   ORDER BY x.created_at, x.id LIMIT 1), 9223372036854775807))\n             AND ($11::timestamp IS NULL OR s.id <= COALESCE((\n                   SELECT x.id FROM submissions x WHERE x.created_at <= $11\n                   ORDER BY x.created_at DESC, x.id DESC LIMIT 1), 0))\n             AND (NOT $12 OR s.completed_at IS NOT NULL)\n             AND ($13::timestamp IS NULL OR s.completed_at >= $13)\n             AND ($14::timestamp IS NULL OR s.completed_at <= $14)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "count!",
+        "type_info": "Int8",
+        "origin": "Expression"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Bool",
+        "Int8Array",
+        "Int8Array",
+        "Text",
+        "Int8",
+        "Int8",
+        "Int8Array",
+        "Text",
+        "Timestamp",
+        "Timestamp",
+        "Bool",
+        "Timestamp",
+        "Timestamp",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "95482a2a769244d56992eadf82334b3a8e7e0c9cb02b9581269b932475256486"
+}

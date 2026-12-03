@@ -4,6 +4,7 @@
 //! checking against a migrated database, or the offline data in `rust/.sqlx/` when
 //! `SQLX_OFFLINE=true`.
 
+pub mod dashboard;
 pub mod destroy;
 mod json_text;
 pub mod otp;
