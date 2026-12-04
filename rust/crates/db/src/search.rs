@@ -410,6 +410,201 @@ pub async fn matching_submission_ids(
     Ok(ids)
 }
 
+/// `Submitters::FIELD_NAME_WEIGHTS`.
+fn field_weight(field: &str) -> Option<&'static str> {
+    match field {
+        "email" => Some("A"),
+        "phone" => Some("B"),
+        "name" => Some("C"),
+        _ => None,
+    }
+}
+
+/// `text.split(/\b/)`: the runs of ASCII word characters and the runs between them.
+fn split_word_boundaries(text: &str) -> Vec<String> {
+    let is_word = |c: char| c.is_ascii_alphanumeric() || c == '_';
+    let mut parts: Vec<String> = Vec::new();
+    let mut previous: Option<bool> = None;
+    for c in text.chars() {
+        let word = is_word(c);
+        match parts.last_mut() {
+            Some(last) if previous == Some(word) => last.push(c),
+            _ => parts.push(c.to_string()),
+        }
+        previous = Some(word);
+    }
+    parts
+}
+
+/// `SearchEntries.build_weights_wildcard_tsquery(keyword, weight)`.
+fn weights_wildcard_tsquery(
+    keyword: &str,
+    weight: &str,
+    dictionary: &str,
+    first: usize,
+) -> TsQuery {
+    let keyword = squish(&transliterate(&keyword.to_lowercase()));
+    let p = |i: usize| format!("${}", first + i);
+    let sql = if keyword.chars().count() <= 2 {
+        format!(
+            "ngram @@ (quote_literal({}) || ':' || {})::tsquery",
+            p(0),
+            p(1)
+        )
+    } else {
+        format!(
+            "tsvector @@ (quote_literal(coalesce((ts_lexize({dictionary}, {0}))[1], {0})) || ':*' || {1})::tsquery",
+            p(0),
+            p(1)
+        )
+    };
+    TsQuery {
+        sql,
+        binds: vec![keyword, weight.to_owned()],
+    }
+}
+
+/// `SearchEntries.build_weights_tsquery(terms, weight)`, for two or more terms.
+fn weights_tsquery(terms: &[String], weight: &str, dictionary: &str, first: usize) -> TsQuery {
+    let p = |i: usize| format!("${}", first + i);
+    // Binds: the terms in order, then the weight.
+    let w = p(terms.len());
+    let lexeme = |i: usize, suffix: &str| {
+        format!(
+            "(quote_literal(coalesce((ts_lexize({dictionary}, {0}))[1], {0})) ||  '{suffix}' || {w})::tsquery",
+            p(i)
+        )
+    };
+    let last = terms.len() - 1;
+    let short_last = terms[last].chars().count() <= 2;
+    let last_query = if short_last {
+        format!(
+            "ngram @@ (quote_literal({}) ||  ':' || {w})::tsquery",
+            p(last)
+        )
+    } else {
+        lexeme(last, ":*")
+    };
+    // `reduce` puts each term before the ones already combined.
+    let mut query: Option<String> = None;
+    for i in 0..last {
+        let arel = lexeme(i, ":");
+        query = Some(match query {
+            Some(acc) => format!("{arel} && {acc}"),
+            None => arel,
+        });
+    }
+    let query = query.unwrap_or_default();
+    let sql = if short_last {
+        format!("tsvector @@ ({query}) AND {last_query}")
+    } else {
+        format!("tsvector @@ ({query} && {last_query})")
+    };
+    let mut binds = terms.to_vec();
+    binds.push(weight.to_owned());
+    TsQuery { sql, binds }
+}
+
+/// The condition `Submitters.fulltext_search_field` puts on `search_entries`, or `None`
+/// when it searches nothing (`submitters.none`).
+#[must_use]
+pub fn field_tsquery(
+    keyword: &str,
+    field: &str,
+    dictionary: &str,
+    first: usize,
+) -> Option<TsQuery> {
+    let keyword = squish(&keyword.replace('\0', "").replace('\\', " "));
+    if keyword.is_empty() {
+        return None;
+    }
+    let weight = field_weight(field)?;
+    let has_digit = keyword.chars().any(|c| c.is_ascii_digit());
+    let has_letter = keyword.chars().any(char::is_alphabetic);
+    if has_digit && !has_letter {
+        let p = |i: usize| format!("${}", first + i);
+        let number: String = keyword.chars().filter(char::is_ascii_digit).collect();
+        let short = if number.chars().count() > 1 {
+            number.strip_prefix('0').unwrap_or(&number).to_owned()
+        } else {
+            number.clone()
+        };
+        let (target, suffix) = if number.chars().count() <= 2 {
+            ("ngram", ":")
+        } else {
+            ("tsvector", ":*")
+        };
+        return Some(TsQuery {
+            sql: format!(
+                "{target} @@ ((quote_literal({0}) || '{suffix}' || {1})::tsquery || (quote_literal({2}) || '{suffix}' || {3})::tsquery)",
+                p(0),
+                p(1),
+                p(2),
+                p(3)
+            ),
+            binds: vec![number, weight.to_owned(), short, weight.to_owned()],
+        });
+    }
+    let has_other = keyword
+        .chars()
+        .any(|c| !(c.is_alphabetic() || c.is_ascii_digit() || matches!(c, '&' | '@' | '.' | '-')));
+    let repeated = keyword
+        .as_bytes()
+        .windows(2)
+        .any(|w| matches!(w[0], b'.' | b'-') && matches!(w[1], b'.' | b'-'));
+    if has_other || repeated {
+        let mut terms: Vec<String> = Vec::new();
+        for term in split_word_boundaries(&transliterate(&keyword.to_lowercase())) {
+            let term = squish(&term);
+            if !term.is_empty() && !terms.contains(&term) {
+                terms.push(term);
+            }
+        }
+        if terms.len() > 1 {
+            return Some(weights_tsquery(&terms, weight, dictionary, first));
+        }
+    }
+    Some(weights_wildcard_tsquery(
+        &keyword, weight, dictionary, first,
+    ))
+}
+
+/// `Submitters.fulltext_search_field(current_user, submitters, keyword, field)`: the
+/// ids of the account's submitters whose `field` matches (at most 100), or `None` for
+/// `submitters.none`.
+pub async fn submitter_field_ids(
+    db: &PgPool,
+    account_id: i64,
+    keyword: &str,
+    field: &str,
+) -> Result<Option<Vec<i64>>, DbError> {
+    let dictionary = dictionary(db).await?;
+    let Some(query) = field_tsquery(keyword, field, dictionary, 3) else {
+        return Ok(None);
+    };
+    let squished = squish(&keyword.replace('\0', "").replace('\\', " "));
+    let limit: i64 = if squished.chars().count() > 2 {
+        500
+    } else {
+        5000
+    };
+    let sql = format!(
+        "SELECT record_id FROM search_entries
+         WHERE record_type = 'Submitter' AND account_id = $1 AND ({}) LIMIT $2",
+        query.sql
+    );
+    // The SQL text is built from fixed fragments; the keyword is bound.
+    let mut q = sqlx::query_scalar::<_, i64>(sqlx::AssertSqlSafe(sql))
+        .bind(account_id)
+        .bind(limit);
+    for bind in &query.binds {
+        q = q.bind(bind);
+    }
+    let mut ids = q.fetch_all(db).await?;
+    ids.truncate(100);
+    Ok(Some(ids))
+}
+
 /// `SearchEntries.add_hyphens`: keeps `12-34`-style words whole.
 fn add_hyphens(tsvector: &mut String, text: &str) {
     let text = text.replace('\\', " ");
@@ -621,9 +816,147 @@ pub async fn reindex(db: &PgPool, record_type: &str, id: i64) -> Result<(), DbEr
     Ok(())
 }
 
+/// Which of the account's submitters `SubmittersAutocompleteController` lists.
+#[derive(Debug)]
+pub enum SubmitterScope {
+    /// No search (a blank `q` without a field).
+    All,
+    /// `submitters.none`.
+    Nothing,
+    /// `where(id: ids)`.
+    Ids(Vec<i64>),
+    /// `where(column.matches("#{q}%"))` (`ILIKE`, the pattern already escaped).
+    Prefix(String),
+    /// `Submitters.plain_search`: `%q%` against email, phone and name.
+    Contains(String),
+    /// `Submitters.fulltext_search` with a present keyword.
+    Fulltext(String),
+}
+
+/// One row of the autocomplete: `[email, phone, name]`.
+pub type ContactRow = (Option<String>, Option<String>, Option<String>);
+
+/// `SubmittersAutocompleteController#index`: with a field, the newest submitter of each
+/// distinct value (at most 100, newest first); without one, up to 100 distinct
+/// `(email, phone, name)` rows.
+pub async fn submitter_contacts(
+    db: &PgPool,
+    account_id: i64,
+    field: Option<&str>,
+    scope: SubmitterScope,
+) -> Result<Vec<ContactRow>, DbError> {
+    let field = match field {
+        Some(f @ ("email" | "phone" | "name")) => Some(f),
+        _ => None,
+    };
+    let mut binds: Vec<String> = Vec::new();
+    // `$1` is the account id; text binds follow.
+    let condition = match &scope {
+        SubmitterScope::All => String::new(),
+        SubmitterScope::Nothing => " AND 1=0".to_owned(),
+        SubmitterScope::Ids(ids) if ids.is_empty() => " AND 1=0".to_owned(),
+        SubmitterScope::Ids(ids) => format!(
+            " AND submitters.id IN ({})",
+            ids.iter()
+                .map(i64::to_string)
+                .collect::<Vec<_>>()
+                .join(", ")
+        ),
+        SubmitterScope::Prefix(term) => {
+            binds.push(term.clone());
+            format!(" AND submitters.{} ILIKE $2", field.unwrap_or("email"))
+        }
+        SubmitterScope::Contains(term) => {
+            binds.push(term.clone());
+            " AND (LOWER(submitters.email) ILIKE $2 OR submitters.phone ILIKE $2 OR LOWER(submitters.name) ILIKE $2)"
+                .to_owned()
+        }
+        SubmitterScope::Fulltext(keyword) => {
+            let dictionary = dictionary(db).await?;
+            let query = build_tsquery(keyword, false, dictionary, 2);
+            binds.extend(query.binds);
+            format!(
+                " AND submitters.id IN (SELECT search_entries.record_id FROM search_entries \
+                 WHERE search_entries.record_type = 'Submitter' AND search_entries.account_id = $1 AND ({}))",
+                query.sql
+            )
+        }
+    };
+    let sql = match field {
+        Some(field) => format!(
+            "SELECT submitters.email, submitters.phone, submitters.name FROM submitters \
+             WHERE submitters.account_id = $1{condition} AND submitters.id IN \
+             (SELECT MAX(submitters.id) FROM submitters WHERE submitters.account_id = $1{condition} \
+              GROUP BY submitters.{field} LIMIT 100) ORDER BY submitters.id DESC"
+        ),
+        None => format!(
+            "SELECT submitters.email, submitters.phone, submitters.name FROM submitters \
+             WHERE submitters.account_id = $1{condition} \
+             GROUP BY submitters.email, submitters.phone, submitters.name LIMIT 100"
+        ),
+    };
+    // The SQL text is built from fixed fragments and integer ids; text is bound.
+    let mut q = sqlx::query_as::<_, ContactRow>(sqlx::AssertSqlSafe(sql)).bind(account_id);
+    for bind in &binds {
+        q = q.bind(bind);
+    }
+    Ok(q.fetch_all(db).await?)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn splits_at_word_boundaries_like_ruby() {
+        assert_eq!(
+            split_word_boundaries("john smith,x"),
+            ["john", " ", "smith", ",", "x"]
+        );
+        assert_eq!(split_word_boundaries("a@b.co"), ["a", "@", "b", ".", "co"]);
+    }
+
+    #[test]
+    fn builds_field_queries_like_fulltext_search_field() {
+        assert_eq!(field_tsquery("  ", "email", "'simple'", 3), None);
+        assert_eq!(field_tsquery("jo", "notes", "'simple'", 3), None);
+        assert_eq!(
+            field_tsquery("jo", "name", "'simple'", 3),
+            Some(TsQuery {
+                sql: "ngram @@ (quote_literal($3) || ':' || $4)::tsquery".into(),
+                binds: vec!["jo".into(), "C".into()],
+            })
+        );
+        assert_eq!(
+            field_tsquery("John", "email", "'simple'", 3),
+            Some(TsQuery {
+                sql: "tsvector @@ (quote_literal(coalesce((ts_lexize('simple', $3))[1], $3)) || ':*' || $4)::tsquery".into(),
+                binds: vec!["john".into(), "A".into()],
+            })
+        );
+        assert_eq!(
+            field_tsquery("+1 (05)", "phone", "'simple'", 3),
+            Some(TsQuery {
+                sql: "tsvector @@ ((quote_literal($3) || ':*' || $4)::tsquery || (quote_literal($5) || ':*' || $6)::tsquery)".into(),
+                binds: vec!["105".into(), "B".into(), "105".into(), "B".into()],
+            })
+        );
+        assert_eq!(
+            field_tsquery("0", "phone", "'simple'", 3).map(|q| q.sql),
+            Some("ngram @@ ((quote_literal($3) || ':' || $4)::tsquery || (quote_literal($5) || ':' || $6)::tsquery)".into())
+        );
+        assert_eq!(
+            field_tsquery("john sm", "name", "'simple'", 3),
+            Some(TsQuery {
+                sql: "tsvector @@ ((quote_literal(coalesce((ts_lexize('simple', $3))[1], $3)) ||  ':' || $5)::tsquery) AND ngram @@ (quote_literal($4) ||  ':' || $5)::tsquery".into(),
+                binds: vec!["john".into(), "sm".into(), "C".into()],
+            })
+        );
+        assert_eq!(
+            field_tsquery("ann lee jones", "name", "'simple'", 3).map(|q| q.sql),
+            Some("tsvector @@ ((quote_literal(coalesce((ts_lexize('simple', $4))[1], $4)) ||  ':' || $6)::tsquery && (quote_literal(coalesce((ts_lexize('simple', $3))[1], $3)) ||  ':' || $6)::tsquery && (quote_literal(coalesce((ts_lexize('simple', $5))[1], $5)) ||  ':*' || $6)::tsquery)".into())
+        );
+    }
 
     const DICT: &str = "'english_stem'";
 

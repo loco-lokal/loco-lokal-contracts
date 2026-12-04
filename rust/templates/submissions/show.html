@@ -1,6 +1,7 @@
-{#- Port of app/views/submissions/show.html.erb with `is_preview: true`, as
-    `SubmissionsPreviewController#show` renders it (the `plain` layout). The view model is
-    built by `signing::preview::ShowView`. Hotwire Native tabs are not ported (422). -#}
+{#- Port of app/views/submissions/show.html.erb, as `SubmissionsController#show` and
+    `SubmissionsPreviewController#show` (`is_preview: true`) render it in the `plain`
+    layout. The view model is built by `signing::preview::ShowView`. Hotwire Native tabs
+    are not ported (422). -#}
 {% extends "layouts/plain.html" %}
 {% import "shared/_button_title.html" as buttons %}
 {% block content %}
@@ -78,7 +79,7 @@
                           <button form="submission_unarchive_form">
                             {{ buttons.button_title(title=t('unarchive'), disabled_with=t('unarchive'), icon=svg_icon('rotate', class='w-6 h-6 flex-shrink-0')) }}
                           </button>
-                          <form class="hidden" id="submission_unarchive_form" method="post" action="/submissions/{{ header.submission_id }}/unarchive"><button type="submit"></button><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" /></form>
+                          <form id="submission_unarchive_form" class="hidden" method="post" action="/submissions/{{ header.submission_id }}/unarchive"><button type="submit"></button><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" /></form>
                         </li>
                       </native-action>
                     {% endif %}

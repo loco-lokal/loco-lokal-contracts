@@ -273,7 +273,7 @@ pub(crate) fn present(value: Option<&Value>) -> Option<String> {
 
 /// `EmailMessage#normalized_body`: `[[asset:sha1]]` placeholders are replaced by the
 /// stored asset data.
-async fn normalized_body(
+pub(crate) async fn normalized_body(
     state: &AppState,
     account_id: i64,
     body: String,

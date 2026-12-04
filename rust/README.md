@@ -130,6 +130,7 @@ cd rust/scripts/parity
 ./documents.py "$PARITY_TOKEN"                       # documents_modify, GET documents, clone_and_replace: responses, stored rows, rendered PDFs, previews
 ./detect_fields.py                                   # /templates/:id/detect_fields event streams (seeds its own template)
 ./folders.py                                         # versions, folders, share link and QR page, test-mode sharing, restore, web clone, folder/archived/shared lists (seeds its own account)
+./submissions.py "$PARITY_TOKEN" "$PARITY_TEMPLATE_ID" # submission page, event log, download, archive/delete/unarchive, resend, send email, resubmit, edit recipient, autocomplete
 ```
 
 `documents.py` uses the user and the PDFs of `uploads.py` (with `documents_seed.rb`'s files) and needs Pillow and poppler (`pdftoppm`, `pdftotext`). `DOCUMENTS_KEEP=1` keeps the templates it creates.
@@ -311,6 +312,19 @@ Template versions, folders, sharing and the archive (issue #15):
 
 `folders.py` covers these. `folders_seed.rb` creates a user with a known password in an account of its own, templates in nested folders, an archived template with submissions, and a template of another account. Each write runs on Rails, the database is put back, and the same request runs on the Rust server; the script compares the responses, the stored rows and the webhooks. Every endpoint is also checked with another account's records, missing ids and signed out.
 
+The submission and submitter pages (issue #17, `submissions/`, `submitters/`):
+
+- `GET /submissions/:id` (`SubmissionsController#show`): `submissions/show` in the `plain` layout, rendered by the same code as the signed-in submission preview (`signing/preview.rs`), for submissions in progress, completed, declined, expiring and archived.
+- `DELETE /submissions/:id`: archiving with `submission.archived`, or deleting with `permanently=true` (rows and attachments, files purged later), then back to the `Referer` on the same host, else the template page or `/`.
+- `POST /submissions/:id/unarchive` (`updated_at` moves only when it was archived) and `POST /submissions/:id/resend_email`, which this edition always denies (`:manage, :resend_all` is never granted).
+- `GET /submissions/:id/download` (`SubmissionsDownloadController`): the last completed party's documents, generated when missing, or `?combined=true`; 404 before any party completes.
+- `GET /submissions/:id/events` (`SubmissionEventsController`): the event log modal, with the creation line, events in the account's time zone, devices from the user agent, emails, delegations and the contact changes recorded in `submitter_versions`.
+- `POST /submitters/:id/send_email` (the invitation again, marking it sent), `PUT /submitters_resubmit/:id` (a new submission with the party's values, attachments and documents, for the party's own user within a month of completing) and `GET /submitters_autocomplete` (full-text and plain search by email, name or phone, as `Submitters.search`).
+- `GET /submitters/:id/edit` and `PUT`/`PATCH /submitters/:id` (`SubmittersController`): the edit recipient modal (with `submissions/_send_email` without per-party messages), and saving the name, email and phone. A changed email or phone (or the name of a party known only by name) gives the party a new link: the old slug and contact details go to `submitter_versions`, and the values lose the party's signatures, initials, phone and verification fields. A custom message (`is_custom_message=1`) is stored as an `email_message`; `send_email=1` sends the invitation again. Parties that started or finished the form, and submissions that are completed, archived or expired, or whose template is archived, are refused with Rails' alert. 400 (Rails' failsafe 500) without `submitter`.
+- `SubmissionsDebugController` is routed only in development, so `/s/:slug/debug` answers 404 on both servers.
+
+`submissions.py` covers these. Writes run on a submission of their own per backend; the script compares the responses, the flash, the stored rows, the Mailpit messages and the webhooks.
+
 These parts return 422 ("not supported yet") or are still missing:
 
 - Field detection with a model other than the v2 one (without an `orig_target_sizes` input), and image documents whose first preview is a JPEG, a grayscale PNG or a 16-bit PNG.
@@ -320,7 +334,6 @@ These parts return 422 ("not supported yet") or are still missing:
   - form field appearances where HexaPDF would fail and Rails would leave the form unflattened: text the field's font cannot encode, embedded TrueType or symbol fonts, CMYK text, `AFTime_Format`, combo boxes with several values, and list box values that are not options;
   - signing with the `docuseal_aatl` certificate without `CERTS`, with a certificate without its private key, or with a non-RSA key.
 - Share link email two-factor verification for a party without an email (a `link_form_fields` without `email`) answers 422.
-- The signed-in download link of the dashboard (`/submissions/:id/download`), including its `?combined=true`.
 - The submission preview `/e/:slug` in the mobile app (`Hotwire Native` user agents) and for dynamic documents answers 422.
 - The signed-out landing page at `/` (Rails renders it; the Rust server redirects to sign-in).
 - Dynamic documents (422 on the page; Phase 5).
@@ -338,6 +351,10 @@ These parts return 422 ("not supported yet") or are still missing:
 - `/templates/:id/archived` (`TemplatesArchivedSubmissionsController`) answers 422 once the template is found and authorized. It is a variant of the template page (`TemplatesController#show`, with `templates/_title`, `templates/_submission` and the submission filters), which is not ported yet.
 - A search on `/templates/archived` that finds no templates (Rails then lists the matching archived submissions), Turbo infinite scroll of the template lists, and the folder, archive, rename, move, share link and clone pages in the Hotwire Native apps answer 422.
 - Versions and web clones of templates with dynamic documents answer 422.
+- `GET /submissions/archived` (`SubmissionsArchivedController`) answers 422. Its list is the dashboard's submission list (`templates/_submission`, `Submissions.search`, `Submissions::Filter`), which is not ported yet (issue #16).
+- The add recipients modal (`GET /templates/:id/submissions/new`) and adding recipients from it (`POST /templates/:id/submissions`, `SubmissionsController#create`) answer 422.
+- `PUT /submitters/:id` with `send_sms=1` for a party with a phone answers 422: this edition has no SMS job, and Rails fails with a 500 after saving.
+- The submission page, the event log, the edit recipient modal and archiving from a list in the Hotwire Native apps answer 422; so does `GET /submissions/:id` for a submission without parties.
 
 ## Layout
 

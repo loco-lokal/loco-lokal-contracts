@@ -237,4 +237,6 @@ pub fn router() -> Router<AppState> {
             get(crate::template_preview::page_objects),
         )
         .merge(crate::signing::router())
+        .merge(crate::submissions::router())
+        .merge(crate::submitters::router())
 }

@@ -1,0 +1,45 @@
+{#- Port of app/views/submission_events/index.html.erb in the `plain` layout (outside the
+    Hotwire Native apps). Locals: `frame`, `created_time`, `created_html`, `events` (each
+    with `bg_class`, `icon`, `time`, `device`, `device_title` and the `text` markup),
+    built by `submissions::events`. -#}
+{% extends "layouts/plain.html" %}
+{% import "shared/_turbo_modal_large.html" as modal %}
+{% block content %}
+{% call modal.turbo_modal_large(t('event_log'), frame) %}
+  <div class="pl-8 pr-4 py-4">
+    <ol class="relative border-s border-base-300 space-y-6">
+      <li class="ml-7">
+        <span class="absolute flex items-center justify-center w-7 h-7 rounded-full -start-3.5 ring-8 ring-base-100 text-base-content bg-gray-200">
+          {{ svg_icon('file_text', class='w-4 h-4') }}
+        </span>
+        <p class="text-sm leading-none text-base-content/60 pt-1.5">
+          {{ created_time }}
+        </p>
+        <p class="text-base-content/80 mt-1">
+            {{ created_html | safe }}
+        </p>
+      </li>
+      {% for event in events %}
+        <li class="ml-7">
+          <span class="absolute flex items-center justify-center w-7 h-7 rounded-full -start-3.5 ring-8 ring-base-100 text-base-content {{ event.bg_class }}">
+            {{ svg_icon(event.icon, class='w-4 h-4') }}
+          </span>
+          <div class="flex items-center space-x-1 pt-1.5">
+            <span class="text-sm leading-none text-base-content/60">
+              {{ event.time }}
+            </span>
+            {% if event.device %}
+              <span class="md:tooltip tooltip-top" data-tip="{{ event.device_title }}">
+                {{ svg_icon('device_' ~ event.device, class='w-4 h-4') }}
+              </span>
+            {% endif %}
+          </div>
+          <p class="text-base-content/80 mt-1">
+              {{ event.text | safe }}
+          </p>
+        </li>
+      {% endfor %}
+    </ol>
+  </div>
+{% endcall %}
+{% endblock %}

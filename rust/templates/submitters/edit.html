@@ -1,0 +1,100 @@
+{#- Port of app/views/submitters/edit.html.erb with submissions/_send_email(_base) and
+    submissions/_send_sms (`message_per_submitter: false`, so without the per-party tabs;
+    `disable_save_as_default_template_option: true`), outside the Hotwire Native apps.
+    `layout` is the `plain` layout, or turbo-rails' frame layout for `Turbo-Frame`
+    requests. -#}
+{% extends layout %}
+{% import "shared/_turbo_modal_large.html" as modal %}
+{% import "shared/_button_title.html" as buttons %}
+{% block content %}
+{% call modal.turbo_modal_large(t('edit_recipient'), frame) %}
+  <div class="px-5 mb-5 mt-4">
+    <form data-turbo-frame="_top" autocomplete="off" action="/submitters/{{ submitter_id }}" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="patch" /><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" />
+      <div class="mb-2">
+        <submitter-item class="form-control">
+          <submitters-autocomplete data-field="name">
+            <input type="text" name="submitter[name]" id="submitter_name"{% if name is not none %} value="{{ name }}"{% endif %} autocomplete="off" class="base-input !h-10 w-full" placeholder="{{ t('name') }} ({{ t('optional') }})" dir="auto" />
+          </submitters-autocomplete>
+          <div class="grid md:grid-cols-2 gap-1.5 mt-1.5">
+            <submitters-autocomplete data-field="email">
+              <input type="email" name="submitter[email]" id="submitter_email"{% if email is not none %} value="{{ email }}"{% endif %} autocomplete="off" class="base-input !h-10 mt-1.5 w-full" placeholder="{{ t('email') }} ({{ t('optional') }})" />
+            </submitters-autocomplete>
+            <submitters-autocomplete data-field="phone">
+              <input type="tel" name="submitter[phone]" id="submitter_phone"{% if phone is not none %} value="{{ phone }}"{% endif %} autocomplete="off" pattern="^\+[0-9\s\-]+$" title="{{ t('use_international_format_1xxx_') }}" class="base-input !h-10 mt-1.5 w-full" placeholder="{{ t('phone') }} ({{ t('optional') }})" />
+            </submitters-autocomplete>
+          </div>
+        </submitter-item>
+      </div>
+      <div>
+<div class="form-control">
+  <div class="flex justify-between items-center">
+    <label for="{{ send_email_uuid }}" class="flex items-center cursor-pointer">
+      <input name="send_email"{% if not can_send_emails %} disabled="disabled"{% endif %} type="hidden" value="0" /><input id="{{ send_email_uuid }}" class="base-checkbox"{% if not can_send_emails %} disabled="disabled"{% endif %} type="checkbox" value="1" name="send_email" />
+      <span class="label">{{ t('re_send_email') if resend else t('send_email') }}</span>
+</label>    <div>
+      {% if can_send_emails %}
+          <toggle-visible data-element-ids="{{ message_field_ids }}" class="flex">
+            <label>
+              <input name="is_custom_message" type="hidden" value="0" /><input class="hidden peer" data-action="change:toggle-visible#trigger" data-type="checkbox" type="checkbox" value="1" name="is_custom_message" id="is_custom_message" />
+              <span class="link link-hover peer-checked:hidden">{{ t('edit_message') }}</span>
+            </label>
+          </toggle-visible>
+      {% endif %}
+    </div>
+  </div>
+  {% if not can_send_emails %}
+    <div class="alert my-4">
+      {{ svg_icon('info_circle', class='w-6 h-6') }}
+      <div>
+        <p class="font-bold">{{ t('smtp_not_configured') }}</p>
+        <p class="text-gray-700">
+          {{ t('configure_smtp_settings_in_order_to_send_emails_') }}
+          <br>
+          <a class="link font-medium" data-turbo-frame="_top" href="/settings/email">
+            {{ t('go_to_smtp_settings') }}
+          </a>
+        </p>
+      </div>
+    </div>
+  {% endif %}
+</div>
+<div id="{{ message_field_id }}" class="relative flex flex-col rounded-2xl md:bg-base-300/40 hidden">
+  <div class="flex flex-auto flex-col gap-2 md:text-sm md:p-4">
+    <input id="{{ toggle_uuid }}" value="1" name="request_email_per_submitter" class="peer" type="checkbox" hidden="hidden">
+    <div class="peer-checked:hidden form-control space-y-2">
+      <div class="form-control">
+        <div class="flex justify-between">
+          <label class="label" for="subject">{{ t('subject') }}</label>
+        </div>
+        <input value="{{ subject }}" required="required" class="!text-sm base-input w-full" dir="auto" type="text" name="subject" id="subject" />
+      </div>
+      <div class="form-control">
+        <label class="label" for="message">{{ t('body') }}</label>
+        {% with name="body", value=body, variables=body_variables %}{% include "personalization_settings/_email_body_editor.html" %}{% endwith %}
+      </div>
+    </div>
+  </div>
+</div>
+  <toggle-on-checked data-names="is_custom_message" class="block">
+    <div class="form-control">
+<div class="alert">
+  {{ svg_icon('info_circle', class='w-6 h-6') }}
+  <div>
+    <p class="font-bold">
+      {{ t('send_signature_requests_via_sms') }}
+    </p>
+    <p class="text-gray-700">
+      {{ t('unlock_with_docuseal_pro') }}
+    </p>
+  </div>
+</div>
+    </div>
+  </toggle-on-checked>
+      </div>
+      <div class="form-control mt-4">
+        <button name="button" type="submit" class="base-button">{{ buttons.button_title(title=t('update_recipient'), disabled_with=t('updating')) }}
+</button>
+      </div>
+</form>  </div>
+{% endcall %}
+{% endblock %}

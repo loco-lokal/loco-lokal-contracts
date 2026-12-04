@@ -272,52 +272,86 @@ pub async fn show(
         ));
     }
 
+    let sig_link = sig
+        .filter(|_| signature_valid)
+        .map(|sig| (form.submitter.slug.clone(), sig));
+    render_show(
+        &state,
+        &session,
+        auth.as_ref(),
+        &headers,
+        &form,
+        &locale,
+        ShowMode::Preview(
+            sig_link
+                .as_ref()
+                .map(|(slug, sig)| (slug.as_str(), sig.as_str())),
+        ),
+    )
+    .await
+}
+
+/// Which controller renders `submissions/show`.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum ShowMode<'a> {
+    /// `SubmissionsController#show`.
+    Show,
+    /// `SubmissionsPreviewController#show` (`is_preview: true`), with the valid signed
+    /// link's submitter slug and `sig`, if any.
+    Preview(Option<(&'a str, &'a str)>),
+}
+
+/// Renders `submissions/show` for `form`'s submission.
+pub(crate) async fn render_show(
+    state: &AppState,
+    session: &Session,
+    auth: Option<&Auth>,
+    headers: &HeaderMap,
+    form: &Form,
+    locale: &str,
+    mode: ShowMode<'_>,
+) -> Result<Response, AppError> {
     let user_agent = headers
         .get(axum::http::header::USER_AGENT)
         .and_then(|v| v.to_str().ok())
         .unwrap_or_default();
     if user_agent.contains("Hotwire Native") {
         return unsupported(
-            &state,
-            &session,
-            &locale,
-            &title(&form),
+            state,
+            session,
+            locale,
+            &title(form),
             "The submission page in the mobile app is not supported yet",
         );
     }
-    let Some(documents) = pages::schema_documents(&state, &form).await? else {
+    let Some(documents) = pages::schema_documents(state, form).await? else {
         return unsupported(
-            &state,
-            &session,
-            &locale,
-            &title(&form),
+            state,
+            session,
+            locale,
+            &title(form),
             "Templates with dynamic documents are not supported yet",
         );
     };
 
-    let origin = request_origin(&state, &headers);
-    let sig_link = sig
-        .filter(|_| signature_valid)
-        .map(|sig| (form.submitter.slug.clone(), sig));
+    let origin = request_origin(state, headers);
     let view = ShowView {
-        state: &state,
-        form: &form,
-        auth: auth.as_ref(),
-        can_read,
+        state,
+        form,
+        auth,
+        can_read: can_read(auth, form.submission.account_id),
         origin: &origin,
-        locale: &locale,
-        sig: sig_link
-            .as_ref()
-            .map(|(slug, sig)| (slug.as_str(), sig.as_str())),
+        locale,
+        mode,
     };
     let mut vars = view.build(&documents).await?;
     vars["autosize_script"] = json!(headers.get("x-turbo-request-id").is_none());
     vars["nonce"] = json!(pages::csp_nonce());
     vars["robots_noindex"] = json!(true);
-    Page::new(&state, &session, &locale)
-        .auth(auth.as_ref())
+    Page::new(state, session, locale)
+        .auth(auth)
         .with(vars)
-        .render("submissions_preview/show.html")
+        .render("submissions/show.html")
 }
 
 /// What `submissions/show` reads besides the documents.
@@ -328,8 +362,7 @@ struct ShowView<'a> {
     can_read: bool,
     origin: &'a str,
     locale: &'a str,
-    /// The signed link's submitter slug and `sig`, when it is valid.
-    sig: Option<(&'a str, &'a str)>,
+    mode: ShowMode<'a>,
 }
 
 /// `Rack::Utils.escape` of a query value (`to_query`).
@@ -366,8 +399,19 @@ impl ShowView<'_> {
 
     /// The `data-src` of a download button.
     fn download_src(&self, combined: bool, is_combined_enabled: bool) -> String {
+        let combined_query = if combined || is_combined_enabled {
+            "?combined=true"
+        } else {
+            ""
+        };
+        let ShowMode::Preview(sig) = self.mode else {
+            return format!(
+                "/submissions/{}/download{combined_query}",
+                self.form.submission.id
+            );
+        };
         let slug = &self.form.submission.slug;
-        if let Some((submitter_slug, sig)) = self.sig {
+        if let Some((submitter_slug, sig)) = sig {
             // `{ sig:, combined: }` sorted by `to_query`; `compact_blank` drops `false`.
             let sig = query_escape(sig);
             return if combined || is_combined_enabled {
