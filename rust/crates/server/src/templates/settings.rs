@@ -68,7 +68,7 @@ const RESETTABLE_PREFERENCE_KEYS: &[(&str, &[&str])] = &[
 ];
 
 /// `AccountConfig::EMAIL_VARIABLES`.
-fn email_variables(key: &str) -> &'static [&'static str] {
+pub(crate) fn email_variables(key: &str) -> &'static [&'static str] {
     match key {
         SUBMITTER_COMPLETED_EMAIL_KEY => {
             &["template.name", "submission.submitters", "submission.link"]
@@ -204,7 +204,7 @@ fn head_ok() -> Response {
 }
 
 /// `AccountConfigs.find_or_initialize_for_key(current_account, key).value`.
-async fn email_config(
+pub(crate) async fn email_config(
     state: &AppState,
     account_id: i64,
     locale: &str,

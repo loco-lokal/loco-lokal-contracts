@@ -700,6 +700,57 @@ pub async fn update_submitter(
     .await?)
 }
 
+/// `SubmittersController#update`'s `submitter.save`: contact details, and the new slug
+/// and values when the recipient changed. Bumps `updated_at` only on a change.
+#[allow(clippy::too_many_arguments)]
+pub async fn update_recipient(
+    db: impl PgExecutor<'_>,
+    id: i64,
+    email: Option<&str>,
+    name: Option<&str>,
+    phone: Option<&str>,
+    slug: &str,
+    values: &JsonText,
+    preferences: &JsonText,
+) -> Result<(), DbError> {
+    sqlx::query!(
+        r#"UPDATE submitters SET
+             email = $2, name = $3, phone = $4, slug = $5, values = $6, preferences = $7,
+             updated_at = CASE
+               WHEN (email, name, phone, slug, values, preferences)
+                    IS NOT DISTINCT FROM
+                    ($2::varchar, $3::varchar, $4::varchar, $5::varchar, $6::text, $7::text)
+               THEN updated_at ELSE (now() AT TIME ZONE 'utc') END
+           WHERE id = $1"#,
+        id,
+        email,
+        name,
+        phone,
+        slug,
+        values as _,
+        preferences as _,
+    )
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+/// Whether the submitter has an event of this type.
+pub async fn has_event(
+    db: impl PgExecutor<'_>,
+    submitter_id: i64,
+    event_type: &str,
+) -> Result<bool, DbError> {
+    Ok(sqlx::query_scalar!(
+        r#"SELECT EXISTS (SELECT 1 FROM submission_events
+                          WHERE submitter_id = $1 AND event_type = $2) AS "exists!""#,
+        submitter_id,
+        event_type,
+    )
+    .fetch_one(db)
+    .await?)
+}
+
 /// Sets the submission's field and schema snapshots (`submission.save!` after
 /// `maybe_set_template_fields`); bumps `updated_at` only on a change.
 pub async fn update_snapshots(

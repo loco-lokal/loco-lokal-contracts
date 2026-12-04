@@ -188,7 +188,7 @@ fn extract_assets(body: &str) -> (String, Vec<(String, String)>) {
 
 /// `Submitters.normalize_preferences`. Creates the email message a custom subject or
 /// body needs.
-async fn normalize_preferences(
+pub(crate) async fn normalize_preferences(
     state: &AppState,
     auth: &Auth,
     params: &Map<String, Value>,

@@ -24,10 +24,17 @@ created through the Rails API and signed on the Rails signing form:
    `send_email` event) and `PUT /submitters_resubmit/:id` (the new submission, its
    parties, values, attachments and documents; and the redirects for another user's
    party and an old completion).
-6. `GET /submitters_autocomplete` with and without `field`, for full-text search (the
+6. `GET /submitters/:id/edit` (the edit recipient modal: sent and not, with a custom
+   message, as a Turbo frame, a viewer's own, another account's, missing, signed out)
+   and `PUT /submitters/:id` (name, email and phone changes with and without a new link,
+   a party known only by name, blank values, a custom message, `send_email=1` with the
+   Mailpit message, and the parties that cannot be edited); comparing the response, the
+   flash and the stored rows. `send_sms=1` answers 422 on the Rust server (Rails has no
+   SMS job in this edition and fails after saving).
+7. `GET /submitters_autocomplete` with and without `field`, for full-text search (the
    dev database's setting; Rails memoizes it per process, so the plain search is not
    compared here).
-7. `GET /submissions/archived` answers 422 on the Rust server (not ported yet), and the
+8. `GET /submissions/archived` answers 422 on the Rust server (not ported yet), and the
    development-only `SubmissionsDebugController` path answers 404 on both.
 """
 
@@ -273,7 +280,12 @@ def main():
         psql(f"DELETE FROM webhook_urls WHERE id = {int(url_id)}")
         server.shutdown()
 
-    # 6. Autocomplete.
+    # 6. Editing recipients.
+    edit_pages(token, template_id, fields, sessions, signed_out, first, second, other_id)
+    mailpit("DELETE", "/api/v1/messages")
+    edits(token, template_id, fields, sessions, first, second)
+
+    # 7. Autocomplete.
     for query in ("", "?q=", "?q=subs", "?q=ann", "?q=%2B1555", "?field=email&q=subs",
                   "?field=email&q=SUBS-F", "?field=name&q=an", "?field=name&q=Ann+Fi",
                   "?field=name&q=ann+first", "?field=phone&q=1555", "?field=phone&q=55",
@@ -436,6 +448,145 @@ def writes(token, template_id, fields, sessions, first, second, secret):
              lambda c: None, ids=ids_of(created))
     compare("resubmit: missing", {n: s.form("PUT", "/submitters_resubmit/999999999", [])
                                  for n, s in sessions.items()})
+
+
+MESSAGE_FIELD = re.compile(r"message_field_[0-9a-f]{6}")
+
+
+def edit_norm(text, ids=()):
+    return MESSAGE_FIELD.sub("message_field_X", norm(text, ids))
+
+
+def edit_pages(token, template_id, fields, sessions, signed_out, first, second, other_id):
+    created, _ = create(token, template_id, [first, second])
+    compare_get("edit recipient (not sent)", sessions, f"/submitters/{created[1]['id']}/edit", body=edit_norm)
+    compare_get("edit recipient (Turbo frame)", sessions, f"/submitters/{created[1]['id']}/edit",
+                headers={"Turbo-Frame": "modal"}, body=edit_norm)
+    sent, _ = create(token, template_id, [first, {"role": "Second Party", "name": "Only <Name>"}],
+                     send_email=True, message={"subject": "Custom & subject", "body": "Hello **there**\n\n{{submitter.link}}"})
+    time.sleep(2)
+    compare_get("edit recipient (sent, custom message)", sessions, f"/submitters/{sent[0]['id']}/edit", body=edit_norm)
+    compare_get("edit recipient (name only)", sessions, f"/submitters/{sent[1]['id']}/edit", body=edit_norm)
+    own, _ = create(token, template_id, [{**first, "email": VIEWER[0]}, second])
+    compare_get("edit recipient (the viewer's own party)", sessions, f"/submitters/{own[0]['id']}/edit",
+                body=edit_norm)
+    other_submitter = int(psql(f"SELECT id FROM submitters WHERE submission_id = {other_id} LIMIT 1"))
+    results = {}
+    for name, s in sessions.items():
+        response = s.get(f"/submitters/{other_submitter}/edit")
+        results[name] = (response[0], flash(s) or "", response[2])
+    compare("edit recipient: another account's party", results, body=lambda t, _: t)
+    compare_get("edit recipient: missing", sessions, "/submitters/999999999/edit")
+    compare_get("edit recipient: signed out", signed_out, f"/submitters/{created[1]['id']}/edit")
+    unsupported("edit recipient in the Hotwire Native apps", sessions, "GET",
+                f"/submitters/{created[1]['id']}/edit", headers={"User-Agent": "Hotwire Native iOS"})
+
+
+def edits(token, template_id, fields, sessions, first, second):
+    def ids_of(created):
+        return {n: (c[1]["id"], *(s["id"] for s in c[0])) for n, c in created.items()}
+
+    def rows(c):
+        stored = submission_rows(c[1]["id"])
+        # The documents of completed parties are generated per record.
+        for a in stored.get("attachments") or []:
+            a.pop("uuid", None), a.pop("blob_id", None)
+        return {"rows": stored,
+                "messages": psql_json("SELECT coalesce(json_agg(json_build_object('subject', subject, "
+                                      "'body', body) ORDER BY id), '[]') FROM email_messages WHERE uuid IN "
+                                      "(SELECT preferences::json->>'email_message_uuid' FROM submitters "
+                                      f"WHERE submission_id = {c[1]['id']})")}
+
+    def update(index, pairs, referer=True):
+        def action(name, c):
+            headers = {"Referer": sessions[name].base + f"/submissions/{c[1]['id']}"} if referer else {}
+            return (*sessions[name].form("PUT", f"/submitters/{c[0][index]['id']}", pairs, headers),
+                    sessions[name])
+        return action
+
+    prefilled = {**first, "values": {"Full Name": "Ann Prefilled", "Plan": "Pro"}}
+    cases = [
+        ("update name only (same link)", [prefilled, second], 0,
+         [("submitter[name]", "  Ann Renamed "), ("submitter[email]", first["email"]),
+          ("submitter[phone]", "")], True),
+        ("update email (new link, version)", [prefilled, second], 0,
+         [("submitter[name]", "Ann First"), ("submitter[email]", " New-First@Example.com "),
+          ("submitter[phone]", "")], True),
+        ("update email with a typo", [prefilled, second], 0,
+         [("submitter[email]", "ann@gmial.com")], False),
+        ("update phone (new link, version)", [first, second], 1,
+         [("submitter[email]", second["email"]), ("submitter[phone]", "+1 (555) 999-0000")], True),
+        ("update the name of a party known by name", [first, {"role": "Second Party", "name": "Bo"}], 1,
+         [("submitter[name]", "Bo Renamed"), ("submitter[email]", ""), ("submitter[phone]", "")], True),
+        ("update with blank values", [first, second], 0,
+         [("submitter[name]", " "), ("submitter[email]", ""), ("submitter[phone]", "")], True),
+        ("update with only unknown keys", [first, second], 0, [("submitter[role]", "x")], True),
+        ("update with a custom message", [first, second], 0,
+         [("submitter[name]", "Ann First"), ("is_custom_message", "1"), ("subject", " Please sign "),
+          ("body", "Hi {{submitter.link}}")], True),
+        ("update with a message but no custom flag", [first, second], 0,
+         [("submitter[name]", "Ann First"), ("is_custom_message", "0"), ("subject", "Ignored"),
+          ("body", "Ignored")], True),
+        ("update with a blank custom message", [first, second], 0,
+         [("submitter[name]", "Ann First"), ("is_custom_message", "1"), ("subject", ""), ("body", "")], True),
+    ]
+    for label, parties, index, pairs, referer in cases:
+        created = pair(token, template_id, parties)
+        run_pair(label, created, update(index, pairs, referer), rows, ids=ids_of(created))
+
+    # Not editable.
+    created = pair(token, template_id, [first, second])
+    for c in created.values():
+        call(RAILS, token, "PUT", f"/api/submitters/{c[0][0]['id']}", {"completed": True})
+    time.sleep(2)
+    run_pair("update a completed party", created, update(0, [("submitter[name]", "X")]), rows, ids=ids_of(created))
+    created = pair(token, template_id, [first, second])
+    for c in created.values():
+        call(RAILS, token, "DELETE", f"/api/submissions/{c[1]['id']}")
+    run_pair("update in an archived submission", created, update(1, [("submitter[name]", "X")]), rows,
+             ids=ids_of(created))
+    created = pair(token, template_id, [first, second])
+    for c in created.values():
+        psql("INSERT INTO submission_events (submission_id, submitter_id, event_type, event_timestamp, data, "
+             f"account_id, created_at, updated_at) SELECT submission_id, id, 'start_form', now(), '{{}}', "
+             f"account_id, now(), now() FROM submitters WHERE id = {c[0][1]['id']}")
+    run_pair("update a started party", created, update(1, [("submitter[name]", "X")]), rows, ids=ids_of(created))
+    created = pair(token, template_id, [first, second], expire_at="2020-01-02 10:00:00 UTC")
+    run_pair("update in an expired submission", created, update(1, [("submitter[name]", "X")]), rows,
+             ids=ids_of(created))
+
+    # Sending the invitation again.
+    created = pair(token, template_id, [first, second])
+    mails = {}
+
+    def send(name, c):
+        mailpit("DELETE", "/api/v1/messages")
+        response = update(0, [("submitter[name]", "Ann Again"), ("send_email", "1")])(name, c)
+        deadline = time.time() + 20
+        while time.time() < deadline and mailpit("GET", "/api/v1/messages")["total"] < 1:
+            time.sleep(0.5)
+        time.sleep(1)
+        listing = mailpit("GET", "/api/v1/messages")["messages"]
+        mails[name] = [{"subject": m["Subject"], "to": m["To"],
+                        "text": mail_normalize(mailpit("GET", f"/api/v1/message/{m['ID']}")["Text"])}
+                       for m in listing]
+        return response
+
+    run_pair("update and send the email again", created, send, rows, ids=ids_of(created))
+    same("  update and send the email again: messages", mails["rails"], mails["rust"])
+
+    # Errors.
+    created = pair(token, template_id, [first, second])
+    compare("update without submitter params",
+            {n: sessions[n].form("PUT", f"/submitters/{c[0][0]['id']}", [("x", "1")])
+             for n, c in created.items()}, ids_of(created))
+    compare("update: missing", {n: s.form("PUT", "/submitters/999999999", [("submitter[name]", "x")])
+                                for n, s in sessions.items()})
+    created, _ = create(token, template_id, [first, second])
+    rust = sessions["rust"].form("PUT", f"/submitters/{created[1]['id']}",
+                                 [("submitter[name]", "X"), ("send_sms", "1")])
+    report(rust[0] == 422 and "not supported yet" in rust[1],
+           f"update with send_sms=1 [rust {rust[0]} not supported yet]", rust[1][:300])
 
 
 if __name__ == "__main__":
