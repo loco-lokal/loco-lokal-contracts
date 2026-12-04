@@ -62,7 +62,7 @@ async fn select_for_download(
 }
 
 /// `Submitters.build_document_urls(submitter)`.
-pub(super) async fn build_document_urls(
+pub(crate) async fn build_document_urls(
     state: &AppState,
     submitter: Submitter,
 ) -> Result<Value, AppError> {
