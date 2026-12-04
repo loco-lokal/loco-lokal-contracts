@@ -317,7 +317,7 @@ pub async fn show(
     Page::new(&state, &session, &locale)
         .auth(auth.as_ref())
         .with(vars)
-        .render("submissions_preview/show.html")
+        .render("submissions/show.html")
 }
 
 /// What `submissions/show` reads besides the documents.

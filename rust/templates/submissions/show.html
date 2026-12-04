@@ -1,6 +1,7 @@
-{#- Port of app/views/submissions/show.html.erb with `is_preview: true`, as
-    `SubmissionsPreviewController#show` renders it (the `plain` layout). The view model is
-    built by `signing::preview::ShowView`. Hotwire Native tabs are not ported (422). -#}
+{#- Port of app/views/submissions/show.html.erb, as `SubmissionsController#show` and
+    `SubmissionsPreviewController#show` (`is_preview: true`) render it in the `plain`
+    layout. The view model is built by `signing::preview::ShowView`. Hotwire Native tabs
+    are not ported (422). -#}
 {% extends "layouts/plain.html" %}
 {% import "shared/_button_title.html" as buttons %}
 {% block content %}
