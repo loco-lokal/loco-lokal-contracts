@@ -47,6 +47,16 @@ pub fn router() -> Router<AppState> {
         .route("/templates/{template_id}/submissions", post(new::create))
 }
 
+/// `head status`: no body, with Rails' `text/html` content type.
+fn head(status: StatusCode) -> Response {
+    let mut response = status.into_response();
+    response.headers_mut().insert(
+        axum::http::header::CONTENT_TYPE,
+        axum::http::HeaderValue::from_static("text/html"),
+    );
+    response
+}
+
 const NOT_AUTHORIZED: &str = "You are not authorized to access this page.";
 
 fn not_found() -> AppError {
@@ -118,7 +128,7 @@ pub async fn show(
         &headers,
         &form,
         &locale,
-        None,
+        crate::signing::preview::ShowMode::Show,
     )
     .await
 }
@@ -242,7 +252,7 @@ pub async fn download(
         .filter(|s| s.completed_at.is_some())
         .max_by_key(|s| (s.completed_at, s.id));
     let Some(last) = last else {
-        return Ok(StatusCode::NOT_FOUND.into_response());
+        return Ok(head(StatusCode::NOT_FOUND));
     };
     crate::signing::results::ensure_result_generated(&state, &last).await?;
     if params.str("combined").as_deref() == Some("true") {
@@ -250,7 +260,7 @@ pub async fn download(
         return Ok(
             match crate::signing::combined::build_combined_url(&state, &form).await? {
                 Some(url) => api::ok(&Value::Array(vec![Value::String(url)])),
-                None => StatusCode::NOT_FOUND.into_response(),
+                None => head(StatusCode::NOT_FOUND),
             },
         );
     }

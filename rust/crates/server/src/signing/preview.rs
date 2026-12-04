@@ -282,7 +282,7 @@ pub async fn show(
         &headers,
         &form,
         &locale,
-        Some(
+        ShowMode::Preview(
             sig_link
                 .as_ref()
                 .map(|(slug, sig)| (slug.as_str(), sig.as_str())),
@@ -291,9 +291,17 @@ pub async fn show(
     .await
 }
 
-/// Renders `submissions/show` for `form`'s submission. `preview` is `Some` (with the
-/// valid signed link's submitter slug and `sig`, if any) for `SubmissionsPreviewController`
-/// (`is_preview: true`), `None` for `SubmissionsController#show`.
+/// Which controller renders `submissions/show`.
+#[derive(Clone, Copy, Debug)]
+pub(crate) enum ShowMode<'a> {
+    /// `SubmissionsController#show`.
+    Show,
+    /// `SubmissionsPreviewController#show` (`is_preview: true`), with the valid signed
+    /// link's submitter slug and `sig`, if any.
+    Preview(Option<(&'a str, &'a str)>),
+}
+
+/// Renders `submissions/show` for `form`'s submission.
 pub(crate) async fn render_show(
     state: &AppState,
     session: &Session,
@@ -301,7 +309,7 @@ pub(crate) async fn render_show(
     headers: &HeaderMap,
     form: &Form,
     locale: &str,
-    preview: Option<Option<(&str, &str)>>,
+    mode: ShowMode<'_>,
 ) -> Result<Response, AppError> {
     let user_agent = headers
         .get(axum::http::header::USER_AGENT)
@@ -334,7 +342,7 @@ pub(crate) async fn render_show(
         can_read: can_read(auth, form.submission.account_id),
         origin: &origin,
         locale,
-        preview,
+        mode,
     };
     let mut vars = view.build(&documents).await?;
     vars["autosize_script"] = json!(headers.get("x-turbo-request-id").is_none());
@@ -354,9 +362,7 @@ struct ShowView<'a> {
     can_read: bool,
     origin: &'a str,
     locale: &'a str,
-    /// `Some` on the preview (`is_preview`), with the signed link's submitter slug and
-    /// `sig` when it is valid.
-    preview: Option<Option<(&'a str, &'a str)>>,
+    mode: ShowMode<'a>,
 }
 
 /// `Rack::Utils.escape` of a query value (`to_query`).
@@ -398,7 +404,7 @@ impl ShowView<'_> {
         } else {
             ""
         };
-        let Some(sig) = self.preview else {
+        let ShowMode::Preview(sig) = self.mode else {
             return format!(
                 "/submissions/{}/download{combined_query}",
                 self.form.submission.id
