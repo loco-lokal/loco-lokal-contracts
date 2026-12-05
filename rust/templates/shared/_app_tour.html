@@ -1,0 +1,5 @@
+{#- Port of app/views/shared/_app_tour.html.erb without `next_page_path`. `tour` comes from
+    `crate::settings::app_tour`. -#}
+{% if tour %}
+    <app-tour data-show-tour="{{ tour.show_tour }}" data-type="{{ tour.type }}" data-next-page-path="" data-i18n="{{ tour.i18n }}"></app-tour>
+{% endif %}

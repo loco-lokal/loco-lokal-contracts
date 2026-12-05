@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE users SET updated_at = now() AT TIME ZONE 'UTC' WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ece1867a5943d73ba4618fd8afdee79635f7c51373eafe34aa34f1ad8b1d9906"
+}

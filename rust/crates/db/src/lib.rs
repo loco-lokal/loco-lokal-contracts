@@ -10,6 +10,7 @@ pub mod otp;
 pub mod records;
 pub mod search;
 pub mod sessions;
+pub mod settings;
 pub mod signing;
 pub mod submissions;
 pub mod templates;

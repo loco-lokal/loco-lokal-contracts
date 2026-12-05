@@ -68,5 +68,5 @@
     </div>
     <div data-target="markdown-editor.editorElement"></div>
   </div>
-  <input type="hidden" name="{{ name }}" id="{{ name | replace(']', '') | replace('[', '_') }}" value="{{ value }}" required="required" data-target="markdown-editor.textarea" />
+  <input type="hidden" name="{{ name }}" id="{{ name | replace(']', '') | replace('[', '_') }}" {% if value is defined and value is not none %}value="{{ value }}" {% endif %}required="required" data-target="markdown-editor.textarea" />
 </markdown-editor>

@@ -50,7 +50,7 @@ fn trusted_proxy(ip: IpAddr) -> bool {
 }
 
 /// Rails' redirects of HTML requests have an empty `text/html` body.
-fn redirect(status: StatusCode, location: &str) -> Response {
+pub(crate) fn redirect(status: StatusCode, location: &str) -> Response {
     let location =
         HeaderValue::from_str(location).unwrap_or_else(|_| HeaderValue::from_static("/"));
     (

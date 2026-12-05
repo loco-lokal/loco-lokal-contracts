@@ -1,0 +1,79 @@
+{#- Port of app/views/accounts/show.html.erb (with the empty _extra_preferences,
+    _compliances and _integrations), outside multitenant mode and the Hotwire Native apps.
+    Locals: `account`, `timezones`, `locales`, `app_url` (`value`, `error`; none when the
+    field is hidden), `preferences`, `reindex` (none when the search index button is
+    hidden), `tour`. -#}
+{% extends "layouts/application.html" %}
+{% import "shared/_button_title.html" as buttons %}
+{% block content %}
+<div class="flex flex-wrap space-y-4 md:flex-nowrap md:space-y-0">
+  {% include "shared/_settings_nav.html" %}
+  <div class="flex-grow max-w-xl mx-auto">
+    <h1 class="text-3xl md:text-4xl font-bold mb-4">
+      {{ t('account') }}
+    </h1>
+    <form autocomplete="off" class="space-y-4" action="/settings/account" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="patch" /><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" />
+        <div class="form-control">
+          <label class="label" for="account_name">{{ t('company_name') }}</label>
+          <input required="required" class="base-input" dir="auto" type="text" value="{{ account.name }}" name="account[name]" id="account_name" />
+        </div>
+        <div class="grid md:grid-cols-2 gap-4">
+          <div class="form-control">
+            <label class="label" for="account_timezone">{{ t('time_zone') }}</label>
+            <select class="base-select" name="account[timezone]" id="account_timezone">
+              {% for label, value in timezones %}<option {% if value == account.timezone %}selected="selected" {% endif %}value="{{ value }}">{{ label }}</option>{% if not loop.last %}
+{% endif %}{% endfor %}
+</select>          </div>
+          <div class="form-control">
+            <label class="label" for="account_locale">{{ t('language') }}</label>
+            <select class="base-select" name="account[locale]" id="account_locale">{% for value, label in locales %}<option {% if value == account.locale %}selected="selected" {% endif %}value="{{ value }}">{{ label }}</option>{% if not loop.last %}
+{% endif %}{% endfor %}</select>
+          </div>
+        </div>
+      {% if app_url %}
+          <div class="form-control">
+            <label class="label" for="encrypted_config_value">{{ t('app_url') }}</label>
+            {% if app_url.error %}<input autocomplete="off" class="base-input input-error" type="text" value="{{ app_url.value }}" name="encrypted_config[value]" id="encrypted_config_value"><span class="label-text-alt text-red-400 mt-1">
+  Value {{ app_url.error }}
+</span>
+{% else %}<input autocomplete="off" class="base-input" type="text" value="{{ app_url.value }}" name="encrypted_config[value]" id="encrypted_config_value" />{% endif %}
+          </div>
+      {% endif %}
+        <div class="form-control pt-2">
+          <button name="button" type="submit" class="base-button">{{ buttons.button_title(title=t('update'), disabled_with=t('updating')) }}
+</button>
+        </div>
+</form>      <div class="px-1 mt-8">
+        <h2 class="text-2xl font-bold mb-2">
+          {{ t('preferences') }}
+        </h2>
+{% for config in preferences %}{{ ' ' * config.indent }}<form class="{% if config.id %}edit{% else %}new{% endif %}_account_config" id="{% if config.id %}edit_account_config_{{ config.id }}{% else %}new_account_config{% endif %}" action="/account_configs" accept-charset="UTF-8" method="post"><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" />
+            <input type="hidden" value="{{ config.key }}" name="account_config[key]" id="account_config_key" />
+            <div class="flex items-center justify-between gap-4 py-2.5">
+              <div class="flex items-center space-x-1">
+                <span class="text-left">{{ config.label }}</span>
+                {% if config.tip %}
+                <span class="tooltip tooltip-top hidden md:flex cursor-pointer" data-tip="{{ config.tip }}">
+                  {{ svg_icon('info_circle', class='w-4 h-4 shrink-0') }}
+                </span>
+                {% endif %}
+              </div>
+              <submit-form data-on="change" class="flex">
+                <input name="account_config[value]" type="hidden" value="0" /><input class="toggle" type="checkbox" value="1" {% if config.checked %}checked="checked" {% endif %}name="account_config[value]" id="account_config_value" />
+              </submit-form>
+            </div>
+</form>{% endfor %}
+        {% if reindex is not none %}
+          <div class="flex items-center justify-between gap-4 py-2.5">
+            <span>
+              {{ t('efficient_search_with_search_index') }}
+            </span>
+            <form class="button_to" method="post" action="/settings/search_entries_reindex"><button class="btn btn-sm btn-neutral text-white px-4" type="submit">{% if reindex %}{{ t('reindex') }}{% else %}{{ t('build_search_index') }}{% endif %}</button><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" /></form>
+          </div>
+        {% endif %}
+      </div>
+  </div>
+  <div class="w-0 lg:w-52"></div>
+</div>
+{% include "shared/_app_tour.html" %}
+{% endblock %}
