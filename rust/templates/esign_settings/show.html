@@ -1,0 +1,194 @@
+{#- Port of app/views/esign_settings/show.html.erb (with the empty _alert and
+    _default_signature_row) outside multitenant mode and the Hotwire Native apps. Locals:
+    `certificates` (`name`, `default`, `removable`, `valid_to`), `timestamp` (`id`, `value`),
+    `esigning` (none when hidden; `id`, `checked`), `flatten` (`id`, `checked`), `filename`
+    (`id`, `value`, `formats`). -#}
+{% extends "layouts/application.html" %}
+{% import "shared/_button_title.html" as buttons %}
+{% block content %}
+<div class="flex-wrap space-y-4 md:flex md:flex-nowrap md:space-y-0 md:space-x-10">
+  {% include "shared/_settings_nav.html" %}
+  <div class="md:flex-grow">
+    <div class="max-w-xl">
+      <h1 class="text-3xl md:text-4xl font-bold mb-4">
+        {{ t('pdf_signature') }}
+      </h1>
+      <div id="result">
+        <p class="mb-2">
+          {{ t('upload_signed_pdf_file_to_validate_its_signature_') }}
+        </p>
+      </div>
+      <form enctype="multipart/form-data" action="/verify_pdf_signature" accept-charset="UTF-8" method="post"><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" />
+        <button name="button" type="submit" class="flex">
+          <div class="disabled mb-3">
+            {{ svg_icon('loader', class='w-5 h-5 animate-spin inline') }}
+            {{ t('analyzing') }}...
+          </div>
+</button>        <file-dropzone data-name="verify_attachments" data-submit-on-upload="true" class="w-full">
+          <label for="file" class="w-full block h-32 relative bg-base-200 hover:bg-base-200/70 rounded-md border border-base-content border-dashed">
+            <div class="absolute top-0 right-0 left-0 bottom-0 flex items-center justify-center p-2">
+              <div class="flex flex-col items-center text-center">
+                <span data-target="file-dropzone.icon">
+                  {{ svg_icon('cloud_upload', class='w-10 h-10') }}
+                </span>
+                <span data-target="file-dropzone.loading" class="hidden">
+                  {{ svg_icon('loader', class='w-10 h-10 animate-spin') }}
+                </span>
+                <div class="font-medium mb-1">
+                  {{ t('verify_signed_pdf') }}
+                </div>
+                <div class="text-xs">
+                  <span class="md:hidden">{{ t('click_to_upload') }}</span>
+                  <span class="hidden md:inline">{{ t('click_to_upload_or_drag_and_drop_files_html') | safe }}</span>
+                </div>
+              </div>
+              <input id="file" name="files[]" class="hidden" data-action="change:file-dropzone#onSelectFiles" data-target="file-dropzone.input" type="file" accept="application/pdf" multiple>
+            </div>
+          </label>
+        </file-dropzone>
+</form>    </div>
+    <div class="flex flex-col md:flex-row gap-2 md:justify-between md:items-end mb-4 mt-8">
+      <h2 class="text-2xl md:text-3xl font-bold">
+        {{ t('signing_certificates') }}
+      </h2>
+        <a class="btn btn-primary btn-md" aria-label="{{ t('upload_certificate') }}" data-turbo-frame="modal" href="/settings/esign/new">
+          {{ svg_icon('plus', class='w-6 h-6') }}
+          <span>{{ t('upload_cert') }}</span>
+</a>    </div>
+    <div class="overflow-x-auto">
+      <table class="table table-stack w-full table-lg rounded-b-none overflow-hidden">
+        <thead class="bg-base-200">
+          <tr class="text-neutral uppercase">
+            <th>
+              {{ t('name') }}
+            </th>
+            <th>
+              {{ t('valid_to') }}
+            </th>
+            <th>
+              {{ t('status') }}
+            </th>
+            <th class="text-right" width="1px">
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for item in certificates %}
+            <tr class="group">
+              <td>
+                {{ item.name }}
+              </td>
+              <td data-label="{{ t('valid_to') }}">
+                {{ item.valid_to }}
+              </td>
+              <td data-label="{{ t('status') }}">
+                {% if item.default %}
+                  <span class="badge badge-lg badge-info badge-outline">
+                    {{ t('default') }}
+                  </span>
+                {% else %}
+                  <form class="button_to" method="post" action="/settings/esign"><input type="hidden" name="_method" value="put" /><button class="btn btn-outline btn-neutral btn-xs whitespace-nowrap" title="{{ t('make_default') }}" data-turbo-confirm="{{ t('are_you_sure_') }}" type="submit">
+                    {{ t('make_default') }}
+</button><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" /><input type="hidden" name="name" value="{{ item.name }}" /></form>{% endif %}              </td>
+              <td>
+                {% if item.removable %}
+                  <form class="button_to" method="post" action="/settings/esign"><input type="hidden" name="_method" value="delete" /><button class="btn btn-outline btn-error btn-xs" title="{{ t('remove') }}" data-turbo-confirm="{{ t('are_you_sure_') }}" type="submit">
+                    {{ t('remove') }}
+</button><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" /><input type="hidden" name="name" value="{{ item.name }}" /></form>{% endif %}              </td>
+            </tr>
+          {% endfor %}
+              <tr class="group">
+    <td>
+      <div class="flex items-center space-x-1">
+        {{ svg_icon('discount_check_filled', class='w-6 h-6 shrink-0 text-green-500') }}
+        <span class="flex items-center">
+          <span class="whitespace-nowrap">{{ t('docuseal_trusted_signature') }}</span>
+          <div class="tooltip tooltip-top ml-1 shrink-0 hidden md:flex" data-tip="{{ t('sign_documents_with_trusted_certificate_provided_by_docu_seal_your_documents_and_data_are_never_shared_with_docu_seal_p_d_f_checksum_is_provided_to_generate_a_trusted_signature') }}">
+            {{ svg_icon('circle_question', class='w-4 h-4 stroke-1 shrink-0') }}
+          </div>
+        </span>
+      </div>
+    </td>
+    <td data-label="{{ t('valid_to') }}">
+      <span class="badge badge-neutral whitespace-nowrap">
+        {{ t('unlock_with_docuseal_pro') }}
+      </span>
+    </td>
+    <td data-label="{{ t('status') }}">
+      <div class="md:tooltip" data-tip="{{ t('unlock_with_docuseal_pro') }}">
+        <form class="button_to" method="post" action="/settings/esign"><input type="hidden" name="_method" value="put" /><button class="btn btn-outline btn-neutral btn-xs whitespace-nowrap" title="{{ t('make_default') }}" disabled="disabled" type="submit">
+          {{ t('make_default') }}
+</button><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" /><input type="hidden" name="name" value="docuseal_aatl" /></form>      </div>
+    </td>
+    <td>
+    </td>
+  </tr>
+        </tbody>
+      </table>
+    </div>
+      <div class="flex-grow max-w-xl">
+        <div class="flex justify-between items-end mb-4 mt-8">
+          <h2 class="text-2xl md:text-3xl font-bold">
+            {{ t('timestamp_server') }}
+          </h2>
+        </div>
+        <form class="space-y-4" id="{% if timestamp.id %}edit_encrypted_config_{{ timestamp.id }}{% else %}new_encrypted_config{% endif %}" autocomplete="off" action="/timestamp_server" accept-charset="UTF-8" method="post"><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" />
+          <div class="form-control">
+            <label class="label" for="encrypted_config_value">
+              <span class="flex items-center space-x-1">
+                <span>
+                  {{ t('timeserver_url') }}
+                </span>
+                <span class="tooltip hidden md:flex" data-tip="{{ t('url_of_the_trusted_rfc_3161_timeserver_to_be_used_to_generate_timestamp_signatures') }}">
+                  {{ svg_icon('info_circle', class='w-4 h-4') }}
+                </span>
+              </span>
+</label>            <input autocomplete="off" class="base-input" placeholder="URL ({{ t('optional') }})" type="url" {% if timestamp.value is not none %}value="{{ timestamp.value }}" {% endif %}name="encrypted_config[value]" id="encrypted_config_value" />
+          </div>
+          <div class="form-control pt-2">
+            <button name="button" type="submit" class="base-button">{{ buttons.button_title(title=t('save'), disabled_with=t('updating')) }}
+</button>
+          </div>
+</form>      </div>
+      <div class="px-1 mt-8 max-w-xl">
+        <div class="flex justify-between items-end mb-4 mt-8">
+          <h2 class="text-2xl md:text-3xl font-bold">
+            {{ t('preferences') }}
+          </h2>
+        </div>
+        {% if esigning %}
+          <form class="edit_account_config" id="edit_account_config_{{ esigning.id }}" action="/account_configs" accept-charset="UTF-8" method="post"><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" />
+            <input type="hidden" value="esigning_preference" name="account_config[key]" id="account_config_key" />
+            <div class="flex items-center justify-between py-2.5">
+              <span>
+                {{ t('apply_multiple_pdf_digital_signatures_in_the_document_per_each_signer') }}
+              </span>
+              <submit-form data-on="change" class="flex">
+                <input name="account_config[value]" type="hidden" value="single" /><input class="toggle" type="checkbox" value="multiple" {% if esigning.checked %}checked="checked" {% endif %}name="account_config[value]" id="account_config_value" />
+              </submit-form>
+            </div>
+</form>{% endif %}          <form class="{% if flatten.id %}edit{% else %}new{% endif %}_account_config" id="{% if flatten.id %}edit_account_config_{{ flatten.id }}{% else %}new_account_config{% endif %}" action="/account_configs" accept-charset="UTF-8" method="post"><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" />
+            <input type="hidden" value="flatten_result_pdf" name="account_config[key]" id="account_config_key" />
+            <div class="flex items-center justify-between py-2.5">
+              <span>
+                {{ t('remove_pdf_form_fillable_fields_from_the_signed_pdf_flatten_form') }}
+              </span>
+              <submit-form data-on="change" class="flex">
+                <input name="account_config[value]" type="hidden" value="0" /><input class="toggle" type="checkbox" value="1" {% if flatten.checked %}checked="checked" {% endif %}name="account_config[value]" id="account_config_value" />
+              </submit-form>
+            </div>
+</form>          <form class="{% if filename.id %}edit{% else %}new{% endif %}_account_config" id="{% if filename.id %}edit_account_config_{{ filename.id }}{% else %}new_account_config{% endif %}" action="/account_configs" accept-charset="UTF-8" method="post"><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" />
+            <input type="hidden" value="document_filename_format" name="account_config[key]" id="account_config_key" />
+            <div class="py-2.5">
+              <span>
+                {{ t('document_download_filename_format') }}
+              </span>
+              <submit-form data-on="change" class="block mt-3">
+                <select class="base-select" name="account_config[value]" id="account_config_value">{% for f in filename.formats %}<option {% if f.value == filename.value %}selected="selected" {% endif %}value="{{ f.value }}">{{ f.label }}</option>{% if not loop.last %}
+{% endif %}{% endfor %}</select>
+              </submit-form>
+            </div>
+</form>      </div>
+  </div>
+</div>
+{% endblock %}

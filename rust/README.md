@@ -325,6 +325,20 @@ The submission and submitter pages (issue #17, `submissions/`, `submitters/`):
 
 `submissions.py` covers these. Writes run on a submission of their own per backend; the script compares the responses, the flash, the stored rows, the Mailpit messages and the webhooks.
 
+Account and personal settings (issue #18, `settings/`):
+
+- `GET /settings` (`SettingsController`): the settings menu, with the links of `shared/_settings_nav` as this edition shows them outside multitenant and demo mode (email and storage only without `SMTP_ADDRESS` or a storage bucket in the environment).
+- `/settings/account` (`AccountsController`): the account form with the preferences toggles, the time zone select (`ActiveSupport::TimeZone.all`, with an IANA zone that is not one of them first, as `TZInfo` names it), `?reindex=true` and the app tour (`shared/_app_tour`). Saving checks the app URL as `URI.parse` does and stores it encrypted; the notice is in the new locale. `DELETE` fails with 500 before changing anything, as in Rails (`skip_reconfirmation!` does not exist without `:confirmable`).
+- `/settings/personalization` (`PersonalizationSettingsController`): the email templates (falling back to the first account's), the completed form message and button, the policy links and the confetti toggle; saving drops blank hash values and removes a blank config.
+- `/settings/notifications` (`NotificationsSettingsController`): the completed-email toggle, the BCC address and the reminder durations.
+- `/settings/esign` (`EsignSettingsController`): the signing certificates and their expiry, the upload modal (`/settings/esign/new`, and its turbo-stream with errors), uploading a PKCS#12 file as the default (`loco_pdf::pkcs12` picks the certificate OpenSSL picks and gives OpenSSL's errors for a wrong password or a file that is not PKCS#12; legacy RC2 files work), choosing the default and removing a certificate.
+- `POST`/`DELETE /account_configs`, `POST /account_custom_fields`, `POST /user_configs` and `DELETE /encrypted_user_configs/:id`, with their allowed keys, the `"1"`/`"0"` booleans and CanCan's alert.
+- `/user_signature` and `/user_initials` (`UserSignaturesController`, `UserInitialsController`): the edit modal or page, saving an uploaded or drawn image as an attachment of the user with its `user_configs` row, and removing it.
+
+`settings.py` covers these, with `ar_encryption.py` to read and write the encrypted configs without Ruby. It seeds its own accounts over SQL; each write runs on Rails, the database is put back, and the same request runs on the Rust server. The script compares the pages (in English and German, with a Rails and an IANA time zone, as pages and in a Turbo frame), the responses, the flash and the stored rows, attachments and blobs.
+
+These settings branches answer 422: the settings pages and modals in the Hotwire Native apps; app URLs whose host is an IP literal in brackets; policy links that are not text; certificate uploads without a password field; and PKCS#12 files `loco_pdf::pkcs12` cannot read as OpenSSL would (BER or non-DER encodings, a blank password with a MAC that needs OpenSSL's retry without one, non-RSA keys).
+
 These parts return 422 ("not supported yet") or are still missing:
 
 - Field detection with a model other than the v2 one (without an `orig_target_sizes` input), and image documents whose first preview is a JPEG, a grayscale PNG or a 16-bit PNG.

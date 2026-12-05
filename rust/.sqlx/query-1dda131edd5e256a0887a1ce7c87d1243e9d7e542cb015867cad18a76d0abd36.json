@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE user_configs SET value = $2, updated_at = now() AT TIME ZONE 'UTC' WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "1dda131edd5e256a0887a1ce7c87d1243e9d7e542cb015867cad18a76d0abd36"
+}

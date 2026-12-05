@@ -1,0 +1,96 @@
+{#- Port of app/views/shared/_settings_nav.html.erb (with the empty _settings_nav_extra and
+    _settings_nav_extra2), outside the Hotwire Native apps. `settings_nav` holds the links
+    the signed-in user sees (`crate::settings::nav`); `expanded` is set on `/settings`. -#}
+<div class="{% if expanded %}block -mx-3 md:mx-0{% else %}w-full md:w-52 flex-none{% endif %} ">
+  {% if not expanded %}
+    <div class="md:hidden w-full">
+      <a href="{{ back_path or '/settings' }}" class="flex items-center space-x-0.5 font-medium">
+        {{ svg_icon('arrow_left', class='w-4 h-4 stroke-2') }}
+        <span>{{ back_title or t('settings') }}</span>
+      </a>
+    </div>
+  {% endif %}
+  <div id="account_settings_menu" class="{% if not expanded %}hidden md:block{% endif %}">
+    <menu-active>
+      <ul class="menu px-0" style="{% if expanded %}--n: var(--b3); --nc: var(--bc);{% endif %}">
+        {% if not expanded %}
+          <li class="menu-title py-0 !bg-transparent mb-3 -mt-5">
+            <a href="/" class="!bg-transparent !text-neutral font-medium flex items-center space-x-0.5">
+              {{ svg_icon('arrow_left', class='w-4 h-4 stroke-2') }}
+              <span>{{ t('back') }}</span>
+            </a>
+          </li>
+        {% endif %}
+          <li class="menu-title py-0 !bg-transparent">
+            <span class="!bg-transparent">{{ t('settings') }}</span>
+          </li>
+          <li></li>
+        <li>
+          <a class="text-base hover:bg-base-300" href="/settings/profile">{{ t('profile') }}</a>
+        </li>
+        <li>
+          <a class="text-base hover:bg-base-300" href="/settings/account">{{ t('account') }}</a>
+        </li>
+        {% if settings_nav.email %}
+          <li>
+            <a class="text-base hover:bg-base-300" href="/settings/email">{{ t('email') }}</a>
+          </li>
+        {% endif %}
+        {% if settings_nav.storage %}
+            <li>
+              <a class="text-base hover:bg-base-300" href="/settings/storage">{{ t('storage') }}</a>
+            </li>
+        {% endif %}
+        {% if settings_nav.sms %}
+            <li>
+              <a class="text-base hover:bg-base-300" href="/settings/sms">SMS</a>
+            </li>
+        {% endif %}
+          <li>
+            <a class="text-base hover:bg-base-300" href="/settings/notifications">{{ t('notifications') }}</a>
+          </li>
+          <li>
+            <a class="text-base hover:bg-base-300" href="/settings/esign">{{ t('e_signature') }}</a>
+          </li>
+          <li>
+            <a class="text-base hover:bg-base-300" href="/settings/personalization">{{ t('personalization') }}</a>
+          </li>
+          <li>
+            <a class="text-base hover:bg-base-300" href="/settings/users">{{ t('users') }}</a>
+          </li>
+            <li>
+              <a class="text-base hover:bg-base-300" href="/settings/api">API</a>
+            </li>
+            <li>
+              <a class="text-base hover:bg-base-300" href="/settings/webhooks">Webhooks</a>
+            </li>
+        {% if settings_nav.admin %}
+          {% if settings_nav.sso %}
+            <li>
+              <a class="text-base hover:bg-base-300" href="/settings/sso">SSO</a>
+            </li>
+          {% endif %}
+            <li>
+              <a class="text-base hover:bg-base-300" href="/settings/mcp">MCP</a>
+            </li>
+          {% if settings_nav.test_mode %}
+            <form class="w-full" action="/testing_account" accept-charset="UTF-8" method="post">{% if testing_account %}<input type="hidden" name="_method" value="delete" />{% endif %}<input type="hidden" name="authenticity_token" value="{{ csrf_token }}" />
+              <li>
+                <label class="flex items-center text-base hover:bg-base-300 w-full justify-between">
+                  <span class="mr-2 w-full">
+                    {{ t('test_mode') }}
+                  </span>
+                  <submit-form data-on="change" class="flex">
+                    <input name="testing_toggle" type="hidden" value="0" /><input class="toggle toggle-sm" type="checkbox" value="1" {% if testing_account %}checked="checked" {% endif %}name="testing_toggle" />
+                  </submit-form>
+                </label>
+              </li>
+</form>{% endif %}{% endif %}      </ul>
+    </menu-active>
+    {% if settings_nav.version %}
+      <div class="mx-4 border-t border-base-300 {% if not expanded %}hidden md:block{% endif %}">
+        <a href="{{ source_code_url }}" target="_blank" rel="noopener noreferrer" class="badge badge-outline text-xs block mx-auto mt-4">v{{ settings_nav.version }}</a>
+      </div>
+    {% endif %}
+  </div>
+</div>

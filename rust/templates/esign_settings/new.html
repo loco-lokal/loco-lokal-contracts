@@ -1,0 +1,42 @@
+{#- Port of app/views/esign_settings/new.html.erb outside the Hotwire Native apps. `layout`
+    is the application layout, turbo-rails' frame layout, or `layouts/none.html` for the
+    turbo stream that replaces the modal. Locals: `cert` (`name`, `name_error`,
+    `password_error`). -#}
+{% extends layout %}
+{% import "shared/_turbo_modal.html" as modal %}
+{% import "shared/_button_title.html" as buttons %}
+{% block content %}
+{% call modal.turbo_modal(t('upload_certificate')) %}
+  <form data-turbo-frame="_top" class="space-y-4" id="new_esign_settings_controller_cert_form_record_" enctype="multipart/form-data" action="/settings/esign" accept-charset="UTF-8" method="post"><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" />
+    <div class="space-y-2">
+      <div class="form-control">
+        <label class="label" for="esign_settings_controller_cert_form_record_name">{{ t('name') }}</label>
+        {% if cert.name_error %}<input required="required" class="base-input input-error" type="text" {% if cert.name is not none %}value="{{ cert.name }}" {% endif %}name="esign_settings_controller_cert_form_record[name]" id="esign_settings_controller_cert_form_record_name"><span class="label-text-alt text-red-400 mt-1">
+  {{ cert.name_error }}
+</span>
+{% else %}<input required="required" class="base-input" type="text" {% if cert.name is not none %}value="{{ cert.name }}" {% endif %}name="esign_settings_controller_cert_form_record[name]" id="esign_settings_controller_cert_form_record_name" />{% endif %}
+      </div>
+      <div class="form-control">
+        <label class="label" for="esign_settings_controller_cert_form_record_file">{{ t('file') }}</label>
+        <input class="file-input file-input-bordered w-full" required="required" type="file" name="esign_settings_controller_cert_form_record[file]" id="esign_settings_controller_cert_form_record_file" />
+        <label class="label">
+          <span class="label-text-alt">
+            {{ t('use_a_valid_der_p12_or_pfx_file') }}
+          </span>
+        </label>
+      </div>
+      <div class="form-control">
+        <label class="label" for="esign_settings_controller_cert_form_record_password">{{ t('password') }} ({{ t('optional') }})</label>
+        {% if cert.password_error %}<input class="base-input input-error" type="password" name="esign_settings_controller_cert_form_record[password]" id="esign_settings_controller_cert_form_record_password"><span class="label-text-alt text-red-400 mt-1">
+  {{ cert.password_error }}
+</span>
+{% else %}<input class="base-input" type="password" name="esign_settings_controller_cert_form_record[password]" id="esign_settings_controller_cert_form_record_password" />{% endif %}
+      </div>
+    </div>
+    <div class="form-control pt-2">
+      <button name="button" type="submit" class="base-button">{{ buttons.button_title(title=t('submit'), disabled_with=t('submitting')) }}
+</button>
+    </div>
+</form>
+{% endcall %}
+{% endblock %}

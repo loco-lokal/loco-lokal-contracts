@@ -23,6 +23,7 @@ pub mod request;
 pub mod routes;
 pub mod search;
 pub mod session;
+pub mod settings;
 pub mod signing;
 pub mod state;
 pub mod submissions;

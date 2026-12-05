@@ -8,6 +8,7 @@ pub mod image_page;
 pub mod jpeg;
 pub mod modify;
 pub mod pages;
+pub mod pkcs12;
 pub mod signatures;
 pub mod text;
 pub mod text_image;

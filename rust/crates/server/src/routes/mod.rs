@@ -239,4 +239,5 @@ pub fn router() -> Router<AppState> {
         .merge(crate::signing::router())
         .merge(crate::submissions::router())
         .merge(crate::submitters::router())
+        .merge(crate::settings::router())
 }

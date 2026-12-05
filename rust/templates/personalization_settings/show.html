@@ -1,0 +1,257 @@
+{#- Port of app/views/personalization_settings/show.html.erb with its partials, outside
+    multitenant mode and the Hotwire Native apps (no reply-to fields, the logo placeholder).
+    Each form local (`invitation`, `documents_copy`, `completed`, `message`, `button`,
+    `policy`) has the config's `id` (none for a new record) and the displayed values;
+    `confetti` is the confetti toggle. -#}
+{% extends "layouts/application.html" %}
+{% import "shared/_button_title.html" as buttons %}
+{% macro form_open(config, indent='    ') -%}
+{{ indent }}<form class="flex flex-col gap-4" id="{% if config.id %}edit_account_config_{{ config.id }}{% else %}new_account_config{% endif %}" autocomplete="off" action="/settings/personalization" accept-charset="UTF-8" method="post"><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" />
+{%- endmacro %}
+{% macro text_input(field, value, required=false, type='text', dir=true) -%}
+<input {% if required %}required="required" {% endif %}class="base-input" {% if dir %}dir="auto" {% endif %}type="{{ type }}" {% if value is not none %}value="{{ value }}" {% endif %}name="account_config[value][{{ field }}]" id="account_config_value_{{ field }}" />
+{%- endmacro %}
+{% macro toggle(field, checked) -%}
+<input name="account_config[value][{{ field }}]" type="hidden" value="false" /><input class="toggle" type="checkbox" value="true" {% if checked %}checked="checked" {% endif %}name="account_config[value][{{ field }}]" id="account_config_value_{{ field }}" />
+{%- endmacro %}
+{% macro save_button(saving) -%}
+<button name="button" type="submit" class="base-button">{{ buttons.button_title(title=t('save'), disabled_with=saving) }}
+</button>
+{%- endmacro %}
+{% block content %}
+<div class="flex flex-wrap space-y-4 md:flex-nowrap md:space-y-0">
+  {% include "shared/_settings_nav.html" %}
+  <div class="flex-grow max-w-xl mx-auto">
+    <p class="text-3xl md:text-4xl font-bold mb-4">
+      {{ t('email_templates') }}
+    </p>
+    <div class="space-y-4">
+      <div class="collapse collapse-plus bg-base-200 overflow-visible">
+  <input type="checkbox">
+  <div class="collapse-title text-xl font-medium capitalize">
+    <div>
+      {{ t('signature_request_email') }}
+    </div>
+  </div>
+  <div class="collapse-content">
+    {{ form_open(invitation) }}
+      <input type="hidden" value="submitter_invitation_email" name="account_config[key]" id="account_config_key" />
+        <div class="form-control">
+          <div class="flex items-center">
+            <label class="label" for="account_config_value_subject">{{ t('subject') }}</label>
+            <span class="tooltip tooltip-right hidden md:flex" data-tip="{{ t('signature_request_email_sent_to_recipients_with_a_link_to_review_and_sign') }}">
+              {{ svg_icon('info_circle', class='w-4 h-4') }}
+            </span>
+          </div>
+          {{ text_input('subject', invitation.subject, required=true) }}
+        </div>
+        <div class="form-control">
+  <label class="label" for="account_config_value_body">{{ t('body') }}</label>
+  {% with name='account_config[value][body]', value=invitation.body, variables=invitation.variables %}{% include "personalization_settings/_email_body_editor.html" %}{% endwith %}
+</div>
+      <div class="form-control pt-2">
+        {{ save_button(t('saving')) }}
+      </div>
+</form>  </div>
+</div>
+      <div class="collapse collapse-plus bg-base-200 overflow-visible">
+  <input type="checkbox">
+  <div class="collapse-title text-xl font-medium capitalize">
+    <div>
+      {{ t('documents_copy_email') }}
+    </div>
+  </div>
+  <div class="collapse-content">
+    {{ form_open(documents_copy) }}
+      <input type="hidden" value="submitter_documents_copy_email" name="account_config[key]" id="account_config_key" />
+        <div class="form-control">
+          <div class="flex items-center">
+            <label class="label" for="account_config_value_subject">{{ t('subject') }}</label>
+            <span class="tooltip tooltip-right hidden md:flex" data-tip="{{ t('completed_documents_copy_email_sent_to_recipients_upon_completion_containing_their_documents') }}">
+              {{ svg_icon('info_circle', class='w-4 h-4') }}
+            </span>
+          </div>
+          {{ text_input('subject', documents_copy.subject, required=true) }}
+        </div>
+        <div class="form-control">
+  <label class="label" for="account_config_value_body">{{ t('body') }}</label>
+  {% with name='account_config[value][body]', value=documents_copy.body, variables=documents_copy.variables %}{% include "personalization_settings/_email_body_editor.html" %}{% endwith %}
+</div>
+        <div class="space-y-3.5">
+          <div class="flex items-center justify-between mx-1">
+            <span>
+              {{ t('attach_documents') }}
+            </span>
+            {{ toggle('attach_documents', documents_copy.attach_documents) }}
+          </div>
+          <div class="flex items-center justify-between mx-1">
+            <span>
+              {{ t('attach_audit_log_pdf') }}
+            </span>
+            {{ toggle('attach_audit_log', documents_copy.attach_audit_log) }}
+          </div>
+            <div class="flex items-center justify-between mx-1">
+              <span>
+                {{ t('bcc_recipients') }}
+              </span>
+              {{ toggle('bcc_recipients', documents_copy.bcc_recipients) }}
+            </div>
+            <div class="flex items-center justify-between mx-1">
+              <span>
+                {{ t('send_emails_automatically_on_completion') }}
+              </span>
+              {{ toggle('enabled', documents_copy.enabled) }}
+            </div>
+        </div>
+      <div class="form-control pt-2">
+        {{ save_button(t('saving')) }}
+      </div>
+</form>  </div>
+</div>
+      <div class="collapse collapse-plus bg-base-200 overflow-visible">
+  <input type="checkbox">
+  <div class="collapse-title text-xl font-medium capitalize">
+    <div>
+      {{ t('completed_notification_email') }}
+    </div>
+  </div>
+  <div class="collapse-content">
+    {{ form_open(completed) }}
+      <input type="hidden" value="submitter_completed_email" name="account_config[key]" id="account_config_key" />
+        <div class="form-control">
+          <div class="flex items-center">
+            <label class="label" for="account_config_value_subject">{{ t('subject') }}</label>
+            <span class="tooltip tooltip-right hidden md:flex" data-tip="{{ t('notification_email_sent_to_the_sender_user_and_bcc_addresses_once_the_submission_is_completed_by_all_parties') }} {{ t('use_following_placeholders_text_') }} {template.name}, {submission.submitters}, {submission.link}">
+              {{ svg_icon('info_circle', class='w-4 h-4') }}
+            </span>
+          </div>
+          {{ text_input('subject', completed.subject, required=true) }}
+        </div>
+        <div class="form-control">
+  <label class="label" for="account_config_value_body">{{ t('body') }}</label>
+  {% with name='account_config[value][body]', value=completed.body, variables=completed.variables %}{% include "personalization_settings/_email_body_editor.html" %}{% endwith %}
+</div>
+        <div class="flex items-center justify-between pt-2.5 mx-1">
+          <span>
+            {{ t('attach_documents') }}
+          </span>
+          {{ toggle('attach_documents', completed.attach_documents) }}
+        </div>
+        <div class="flex items-center justify-between pb-2.5 mx-1">
+          <span>
+            {{ t('attach_audit_log_pdf') }}
+          </span>
+          {{ toggle('attach_audit_log', completed.attach_audit_log) }}
+        </div>
+      <div class="form-control pt-2">
+        {{ save_button(t('saving')) }}
+      </div>
+</form>  </div>
+</div>
+    </div>
+      <p class="text-3xl md:text-4xl font-bold mb-4 mt-8">
+        {{ t('company_logo') }}
+      </p>
+      <div class="alert my-4">
+  {{ svg_icon('info_circle', class='w-6 h-6') }}
+  <div>
+    <p class="font-bold">
+      {{ t('unlock_with_docuseal_pro') }}
+    </p>
+    <p>
+      {{ t('display_your_company_name_and_logo_when_signing_documents') }}
+    </p>
+  </div>
+</div>
+    <p class="text-3xl md:text-4xl font-bold mb-4 mt-8">
+      {{ t('submission_form') }}
+    </p>
+    <div class="space-y-4">
+      <div class="collapse collapse-plus bg-base-200">
+  <input type="checkbox">
+  <div class="collapse-title text-xl font-medium">
+    <div>
+      {{ t('completed_form_message') }}
+    </div>
+  </div>
+  <div class="collapse-content">
+    {{ form_open(message) }}
+      <input type="hidden" value="form_completed_message" name="account_config[key]" id="account_config_key" />
+        <div class="form-control">
+          <label class="label" for="account_config_value_title">{{ t('title') }}</label>
+          {{ text_input('title', message.title) }}
+        </div>
+        <div class="form-control">
+          <label class="label" for="account_config_value_body">{{ t('body') }}</label>
+          <autoresize-textarea>
+            <textarea class="base-input w-full py-2" dir="auto" name="account_config[value][body]" id="account_config_value_body">
+{{ message.body }}</textarea>
+          </autoresize-textarea>
+        </div>
+      <div class="form-control pt-2">
+        {{ save_button(t('saving')) }}
+      </div>
+</form>  </div>
+</div>
+      <div class="collapse collapse-plus bg-base-200">
+  <input type="checkbox">
+  <div class="collapse-title text-xl font-medium">
+    <div>
+      {{ t('completed_form_redirect_button') }}
+    </div>
+  </div>
+  <div class="collapse-content">
+    {{ form_open(button) }}
+      <input type="hidden" value="form_completed_button" name="account_config[key]" id="account_config_key" />
+        <div class="form-control">
+          <label class="label" for="account_config_value_title">{{ t('button_title') }}</label>
+          {{ text_input('title', button.title) }}
+        </div>
+        <div class="form-control">
+          <label class="label" for="account_config_value_url">{{ t('button_url') }}</label>
+          {{ text_input('url', button.url, type='url', dir=false) }}
+        </div>
+      <div class="form-control pt-2">
+        {{ save_button(t('saving')) }}
+      </div>
+</form>  </div>
+</div>
+        <div class="collapse collapse-plus bg-base-200 mt-4">
+    <input type="checkbox">
+    <div class="collapse-title text-xl font-medium">
+      <div>
+        {{ t('policy_links') }}
+      </div>
+    </div>
+    <div class="collapse-content">
+      {{ form_open(policy, indent='') }}
+        <input type="hidden" value="policy_links" name="account_config[key]" id="account_config_key" />
+        <div class="form-control">
+          <autoresize-textarea>
+            <textarea class="base-input w-full py-2 font-mono" placeholder="{{ t('markdown_content_e_g') }}
+[{{ t('privacy_policy') }}](https://example.com/privacy)" name="account_config[value]" id="account_config_value">
+{{ policy.value }}</textarea>
+          </autoresize-textarea>
+        </div>
+        <div class="form-control pt-2">
+          {{ save_button(t('saving')) }}
+        </div>
+</form>    </div>
+  </div>
+    </div>
+      <div class="px-1 mt-2">
+    <form class="{% if confetti.id %}edit{% else %}new{% endif %}_account_config" id="{% if confetti.id %}edit_account_config_{{ confetti.id }}{% else %}new_account_config{% endif %}" action="/account_configs" accept-charset="UTF-8" method="post"><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" />
+      <input type="hidden" value="form_with_confetti" name="account_config[key]" id="account_config_key" />
+      <div class="flex items-center justify-between py-2.5">
+        <span>
+          {{ t('show_confetti_on_successful_completion') }}
+        </span>
+        <submit-form data-on="change" class="flex">
+          <input name="account_config[value]" type="hidden" value="0" /><input class="toggle" type="checkbox" value="1" {% if confetti.checked %}checked="checked" {% endif %}name="account_config[value]" id="account_config_value" />
+        </submit-form>
+      </div>
+</form>  </div>
+  </div>
+  <div class="w-0 lg:w-52"></div>
+</div>
+{% endblock %}
