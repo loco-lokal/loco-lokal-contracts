@@ -43,8 +43,6 @@ const PROFILE_PATH: &str = "/settings/profile";
 /// `RateLimit.call("mfa-setup-otp-#{id}", limit: 5, ttl: 5.minutes, enabled: true)`.
 const MFA_LIMIT: u32 = 5;
 const MFA_TTL: Duration = Duration::from_mins(5);
-/// `ROTP::OTP::DEFAULT_INTERVAL`.
-const OTP_INTERVAL: i64 = 30;
 
 /// `params.require(:user).permit(*keys)`: the permitted scalars, `nil` kept.
 fn permitted(params: &Params, keys: &[&str]) -> Result<Map<String, Value>, AppError> {
@@ -529,8 +527,8 @@ fn too_many_requests(state: &AppState, session: &Session, headers: &HeaderMap) -
     redirect_back(state, headers, "/")
 }
 
-/// `validate_and_consume_otp!`: whether the code is valid for a timestep after the last
-/// consumed one; then the current timestep is stored (`consume_otp!`).
+/// `validate_and_consume_otp!`: a blank code or a missing secret is invalid; otherwise
+/// the shared sign-in check stores the timestep that matched.
 async fn validate_and_consume_otp(
     state: &AppState,
     user: &User,
@@ -542,22 +540,7 @@ async fn validate_and_consume_otp(
     let Some(secret) = decrypted_secret(state, user)? else {
         return Ok(false);
     };
-    let Some(totp) = Totp::new(&secret) else {
-        return Ok(false);
-    };
-    let now = chrono::Utc::now().timestamp();
-    if totp
-        .verify(code, now, user.consumed_timestep.map(i64::from))
-        .is_none()
-    {
-        return Ok(false);
-    }
-    let current = i32::try_from(now / OTP_INTERVAL).unwrap_or(i32::MAX);
-    if user.consumed_timestep == Some(current) {
-        return Ok(false);
-    }
-    users::set_consumed_timestep(&state.db, user.id, current).await?;
-    Ok(true)
+    crate::routes::sessions::consume_otp_with_secret(state, user, &secret, code).await
 }
 
 /// `POST /mfa_setup`: turns two-factor sign-in on with a valid code.
@@ -673,6 +656,10 @@ pub async fn testing_create(
     session: Session,
     headers: HeaderMap,
 ) -> Result<Response, AppError> {
+    // Rails also checks `authorize!(:manage, current_account)`, `(:manage, current_user)`
+    // and `(:manage, EncryptedConfig)`. In this edition every user is an admin of their own
+    // account (`can :manage, Account/User/EncryptedConfig, account_id:`), so those always
+    // pass; add them here once roles with fewer rights exist.
     let uuid =
         crate::templates::sharing::testing_user_uuid(&state, auth.true_user.account_id).await?;
     session.set_impersonated_user_uuid(Some(uuid));

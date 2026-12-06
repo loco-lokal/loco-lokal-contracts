@@ -21,7 +21,9 @@ backend, the script compares:
    unarchiving, another account), `DELETE /users/:id`, `PUT
    /users/:id/send_reset_password`, `PATCH /settings/profile/update_contact` and
    `update_password`, `GET /mfa_setup/new` (the generated secret), `POST` and `DELETE
-   /mfa_setup` (with codes computed from the stored secret), the rate limit, and `POST`/
+   /mfa_setup` (with codes computed from the stored secret, including one from 60 s ahead
+   and its replay), outstanding reset links across password, email and re-invite changes,
+   the rate limit, and `POST`/
    `DELETE /testing_account`. The responses (status, redirect, body), the flash, the stored
    rows, the email events and the Mailpit messages (by recipient, so other runs' messages
    are left alone) are compared;
@@ -431,6 +433,11 @@ def main():
     # 2. Writes.
     users_referer = lambda s: {"Referer": s.base + "/settings/users"}  # noqa: E731
 
+    def with_reset(key):
+        """An outstanding reset link, for Recoverable's `clear_reset_password_token`."""
+        return lambda: psql(f"UPDATE users SET reset_password_token = 'parity-reset-digest', "
+                            f"reset_password_sent_at = now() - interval '1 minute' WHERE id = {ids[key]}")
+
     def create(fields):
         return lambda s: s.form("POST", "/users", fields, {**users_referer(s), **TURBO_STREAM})
 
@@ -461,6 +468,8 @@ def main():
         user_fields(first="Back", last="Again", email=f"archived@{DOMAIN}", password="ignored1")), mails=1)
     run.write("POST /users re-inviting without names", create(
         [("user[email]", f"archived@{DOMAIN}")]), mails=1)
+    run.write("POST /users re-inviting an archived user with a reset sent", create(
+        user_fields(first="Back", last="Again", email=f"archived@{DOMAIN}")), mails=1, setup=with_reset("archived"))
     run.write("POST /users without user", lambda s: s.form("POST", "/users", [("x", "1")]), body="status",
               flash=False, content_type=False)
     run.write("POST /users with user as a string", lambda s: s.form("POST", "/users", [("user", "x")]),
@@ -472,6 +481,10 @@ def main():
 
     run.write("PATCH /users/:id", update("ann", [("user[first_name]", "Anna"), ("user[last_name]", "New"),
                                                   ("user[email]", f" Anna@{DOMAIN} "), ("user[role]", "admin")]))
+    run.write("PATCH /users/:id changing the email with a reset sent", update(
+        "ann", [("user[email]", f"ann.new@{DOMAIN}")]), setup=with_reset("ann"))
+    run.write("PATCH /users/:id keeping the email with a reset sent", update(
+        "ann", [("user[first_name]", "Annie"), ("user[email]", f" ANN@{DOMAIN} ")]), setup=with_reset("ann"))
     run.write("PATCH /users/:id with blank values", update("ann", [("user[first_name]", ""),
                                                                     ("user[last_name]", " "), ("user[email]", "")]))
     run.write("PATCH /users/:id with the same values", update("ann", [("user[first_name]", "Ann"),
@@ -532,6 +545,10 @@ def main():
                                                ("user[email]", f"ADA@{DOMAIN}")]))
     run.write("PATCH update_contact (unchanged)", contact([("user[first_name]", "Ada"),
                                                            ("user[email]", ADMIN)]))
+    run.write("PATCH update_contact changing the email with a reset sent", contact(
+        [("user[email]", f"ada.new@{DOMAIN}")]), setup=with_reset("admin"))
+    run.write("PATCH update_contact keeping the email with a reset sent", contact(
+        [("user[first_name]", "Adda"), ("user[email]", f"ADA@{DOMAIN}")]), setup=with_reset("admin"))
     run.write("PATCH update_contact with a taken email", contact([("user[first_name]", "Shown"),
                                                                   ("user[email]", f"ann@{DOMAIN}")]))
     run.write("PATCH update_contact with an invalid email", contact([("user[email]", "a b@c")]))
@@ -569,6 +586,12 @@ def main():
         return response[0], f"{response[1]}\nprofile afterwards: {status}", response[2]
 
     run.write("PATCH update_password", change_password)
+    sessions = {"rails": Session(RAILS, ADMIN, PASSWORD), "rust": Session(RUST, ADMIN, PASSWORD)}
+    run.sessions = sessions
+    run.write("PATCH update_password with a reset sent", change_password, setup=with_reset("admin"))
+    run.write("PATCH update_password (wrong current password) with a reset sent", password(
+        [("user[password]", NEW_PASSWORD), ("user[password_confirmation]", NEW_PASSWORD),
+         ("user[current_password]", "wrong")]), setup=with_reset("admin"))
     # The restored password hash signs both sessions out.
     sessions = {"rails": Session(RAILS, ADMIN, PASSWORD), "rust": Session(RUST, ADMIN, PASSWORD)}
     run.sessions = sessions
@@ -586,12 +609,33 @@ def main():
 
     run.write("POST /mfa_setup with a wrong code", mfa("POST", "000000"), flash=False)
     run.write("POST /mfa_setup", mfa("POST", lambda: totp(secret)))
+
+    # devise-two-factor stores the step that matched (`consume_otp!(totp, timestamp)`), so a
+    # code from 60 s ahead consumes that step, and replaying it fails.
+    def consumed_offset(at):
+        step = psql(f"SELECT consumed_timestep FROM users WHERE id = {ids['admin']}")
+        return int(step) - int(at) // 30 if step else None
+
+    def replayed(s):
+        at = time.time() + 60
+        code = totp(secret, at)
+        first = mfa("POST", code)(s)
+        offset = consumed_offset(at)
+        again = mfa("POST", code)(s)
+        return again[0], (f"first: {first[0]} {first[2].get('Location')}\nconsumed step vs. the code's: "
+                          f"{offset}\nreplayed: {again[1]}"), again[2]
+
+    run.write("POST /mfa_setup with a code from 60 s ahead, then replaying it", replayed, flash=False)
     psql(f"UPDATE users SET otp_required_for_login = true WHERE id = {ids['admin']}")
     run.pages("two-factor on", ["/settings/profile", "/mfa_setup/edit"])
     run.write("GET /mfa_setup/new with two-factor on", lambda s: s.get("/mfa_setup/new", frame))
     run.write("GET /mfa_setup with two-factor on", lambda s: s.get("/mfa_setup"))
     run.write("DELETE /mfa_setup with a wrong code", mfa("DELETE", "123456"), flash=False)
     run.write("DELETE /mfa_setup", mfa("DELETE", lambda: totp(secret)))
+    run.write("DELETE /mfa_setup replaying a consumed code from 60 s ahead",
+              mfa("DELETE", lambda: totp(secret, time.time() + 60)), flash=False,
+              setup=lambda: psql(f"UPDATE users SET consumed_timestep = {int(time.time() + 60) // 30} "
+                                 f"WHERE id = {ids['admin']}"))
     run.write("DELETE /mfa_setup with an expired lock", mfa("DELETE", "123456"), flash=False,
               setup=lambda: psql(f"UPDATE users SET failed_attempts = 15, locked_at = now() - interval '24 hours' "
                                  f"WHERE id = {ids['admin']}"))

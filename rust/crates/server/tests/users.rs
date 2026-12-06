@@ -187,6 +187,30 @@ impl Client {
     }
 }
 
+/// Pretends a reset was requested (`send_reset_password_instructions`).
+async fn set_reset_token(db: &PgPool, email: &str) {
+    sqlx::query(
+        "UPDATE users SET reset_password_token = 'digest',
+                          reset_password_sent_at = now() AT TIME ZONE 'UTC' WHERE email = $1",
+    )
+    .bind(email)
+    .execute(db)
+    .await
+    .unwrap();
+}
+
+/// Whether `reset_password_token` and `reset_password_sent_at` are set.
+async fn reset_token(db: &PgPool, email: &str) -> (bool, bool) {
+    sqlx::query_as(
+        "SELECT reset_password_token IS NOT NULL, reset_password_sent_at IS NOT NULL
+         FROM users WHERE email = $1",
+    )
+    .bind(email)
+    .fetch_one(db)
+    .await
+    .unwrap()
+}
+
 async fn user_row(db: &PgPool, email: &str) -> Option<(String, String, Option<String>, bool)> {
     sqlx::query_as(
         "SELECT first_name, last_name, archived_at::text, otp_required_for_login FROM users
@@ -368,6 +392,23 @@ async fn changes_contact_details_and_the_password(db: PgPool) {
     assert!(taken.body.contains(r#"value="ben@example.test""#));
     assert!(taken.body.contains("Email has already been taken"));
 
+    // Recoverable's `clear_reset_password_token`: a changed email clears the reset token,
+    // other changes keep it.
+    set_reset_token(&db, "ana@example.test").await;
+    let name_only = client
+        .submit(
+            "/settings/profile",
+            "/settings/profile/update_contact",
+            &[
+                ("_method", "patch"),
+                ("user[first_name]", "Ana"),
+                ("user[email]", "ANA@example.test"),
+            ],
+        )
+        .await;
+    assert_eq!(name_only.status, StatusCode::FOUND);
+    assert_eq!(reset_token(&db, "ana@example.test").await, (true, true));
+
     let contact = client
         .submit(
             "/settings/profile",
@@ -381,6 +422,8 @@ async fn changes_contact_details_and_the_password(db: PgPool) {
         .await;
     assert_eq!(contact.status, StatusCode::FOUND);
     assert!(user_row(&db, "anna@example.test").await.is_some());
+    assert_eq!(reset_token(&db, "anna@example.test").await, (false, false));
+    set_reset_token(&db, "anna@example.test").await;
 
     let wrong = client
         .submit(
@@ -401,6 +444,7 @@ async fn changes_contact_details_and_the_password(db: PgPool) {
             .contains("Password confirmation doesn&#39;t match Password")
     );
     assert!(wrong.body.contains("Current password is invalid"));
+    assert_eq!(reset_token(&db, "anna@example.test").await, (true, true));
 
     let changed = client
         .submit(
@@ -415,6 +459,7 @@ async fn changes_contact_details_and_the_password(db: PgPool) {
         )
         .await;
     assert_eq!(changed.status, StatusCode::FOUND);
+    assert_eq!(reset_token(&db, "anna@example.test").await, (false, false));
     // `bypass_sign_in`: the session survives the new password.
     assert_eq!(client.get("/settings/profile").await.status, StatusCode::OK);
     let mut fresh = Client::new(db.clone()).await;
@@ -514,4 +559,107 @@ async fn sets_up_and_removes_two_factor_authentication(db: PgPool) {
             .unwrap();
     assert!(!required);
     assert!(secret.is_none());
+}
+
+#[sqlx::test(
+    migrations = false,
+    fixtures(path = "../../../schema", scripts("baseline"))
+)]
+async fn stores_the_matched_otp_timestep_and_rejects_its_replay(db: PgPool) {
+    let account_id = insert_account(&db, "en-US").await;
+    let user_id = insert_user(&db, account_id, "ana@example.test").await;
+    let mut client = Client::new(db.clone()).await;
+    sign_in(&mut client, "ana@example.test", RAILS_PASSWORD).await;
+    assert_eq!(client.get("/mfa_setup/new").await.status, StatusCode::OK);
+    let encrypted: String = sqlx::query_scalar("SELECT otp_secret FROM users WHERE id = $1")
+        .bind(user_id)
+        .fetch_one(&db)
+        .await
+        .unwrap();
+    let secret = client.state.secrets.encryptor.decrypt(&encrypted).unwrap();
+    let totp = Totp::new(&secret).unwrap();
+
+    // A code from 60 s ahead (`drift_ahead: 60`) is accepted, and its step is stored.
+    let ahead = chrono::Utc::now().timestamp() + 60;
+    let code = totp.at(ahead);
+    let enabled = client
+        .submit("/settings/profile", "/mfa_setup", &[("otp_attempt", &code)])
+        .await;
+    assert_eq!(enabled.status, StatusCode::FOUND);
+    let consumed = consumed_timestep(&db, user_id).await;
+    assert_eq!(consumed.map(i64::from), Some(ahead.div_euclid(30)));
+
+    // Replaying it, or using the current step's (earlier) code, fails.
+    for replay in [code, totp.at(chrono::Utc::now().timestamp())] {
+        let rejected = client
+            .submit(
+                "/settings/profile",
+                "/mfa_setup",
+                &[("_method", "delete"), ("otp_attempt", &replay)],
+            )
+            .await;
+        assert_eq!(rejected.status, StatusCode::UNPROCESSABLE_ENTITY);
+    }
+    assert!(user_row(&db, "ana@example.test").await.unwrap().3);
+    assert_eq!(consumed_timestep(&db, user_id).await, consumed);
+}
+
+async fn consumed_timestep(db: &PgPool, user_id: i64) -> Option<i32> {
+    sqlx::query_scalar("SELECT consumed_timestep FROM users WHERE id = $1")
+        .bind(user_id)
+        .fetch_one(db)
+        .await
+        .unwrap()
+}
+
+#[sqlx::test(
+    migrations = false,
+    fixtures(path = "../../../schema", scripts("baseline"))
+)]
+async fn admin_email_changes_and_reinvites_clear_the_reset_token(db: PgPool) {
+    let account_id = insert_account(&db, "en-US").await;
+    insert_user(&db, account_id, "ana@example.test").await;
+    let ben_id = insert_user(&db, account_id, "ben@example.test").await;
+    let mut client = Client::new(db.clone()).await;
+    sign_in(&mut client, "ana@example.test", RAILS_PASSWORD).await;
+
+    set_reset_token(&db, "ben@example.test").await;
+    let renamed = client
+        .submit(
+            "/settings/users",
+            &format!("/users/{ben_id}"),
+            &[("_method", "patch"), ("user[first_name]", "Benedict")],
+        )
+        .await;
+    assert_eq!(renamed.status, StatusCode::FOUND);
+    assert_eq!(reset_token(&db, "ben@example.test").await, (true, true));
+
+    let new_email = client
+        .submit(
+            "/settings/users",
+            &format!("/users/{ben_id}"),
+            &[("_method", "patch"), ("user[email]", "benny@example.test")],
+        )
+        .await;
+    assert_eq!(new_email.status, StatusCode::FOUND);
+    assert_eq!(reset_token(&db, "benny@example.test").await, (false, false));
+
+    set_reset_token(&db, "benny@example.test").await;
+    sqlx::query("UPDATE users SET archived_at = now() WHERE id = $1")
+        .bind(ben_id)
+        .execute(&db)
+        .await
+        .unwrap();
+    let reinvited = client
+        .submit(
+            "/users/new",
+            "/users",
+            &[
+                ("user[first_name]", "Ben"),
+                ("user[email]", "benny@example.test"),
+            ],
+        )
+        .await;
+    assert_eq!(reinvited.status, StatusCode::FOUND);
+    assert_eq!(reset_token(&db, "benny@example.test").await, (false, false));
 }

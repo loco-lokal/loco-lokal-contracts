@@ -717,7 +717,8 @@ pub async fn insert_invited(
 }
 
 /// Re-invites an archived user of the account (`UsersController#create` with an existing
-/// email): new names, role and password, no longer archived.
+/// email): new names, role and password, no longer archived. The password change clears
+/// the reset token (Recoverable's `clear_reset_password_token`).
 pub async fn reinvite(
     db: impl PgExecutor<'_>,
     user: &InvitedUser<'_>,
@@ -726,6 +727,7 @@ pub async fn reinvite(
     sqlx::query!(
         "UPDATE users SET first_name = $2, last_name = $3, role = $4, account_id = $5,
                           encrypted_password = $6, archived_at = NULL,
+                          reset_password_token = NULL, reset_password_sent_at = NULL,
                           updated_at = now() AT TIME ZONE 'UTC'
          WHERE id = $1",
         id,
@@ -750,7 +752,9 @@ pub struct UserAttributes<'a> {
     pub otp_required_for_login: bool,
 }
 
-/// Saves changed attributes (`update`), moving `updated_at`.
+/// Saves changed attributes (`update`), moving `updated_at`. A changed email clears the
+/// reset token (Recoverable's `clear_reset_password_token`, `email` being the
+/// authentication key).
 pub async fn update_attributes(
     db: impl PgExecutor<'_>,
     id: i64,
@@ -759,6 +763,10 @@ pub async fn update_attributes(
     sqlx::query!(
         "UPDATE users SET first_name = $2, last_name = $3, email = $4, role = $5,
                           archived_at = $6, otp_required_for_login = $7,
+                          reset_password_token = CASE WHEN email IS DISTINCT FROM $4 THEN NULL
+                                                      ELSE reset_password_token END,
+                          reset_password_sent_at = CASE WHEN email IS DISTINCT FROM $4 THEN NULL
+                                                        ELSE reset_password_sent_at END,
                           updated_at = now() AT TIME ZONE 'UTC'
          WHERE id = $1",
         id,
@@ -786,14 +794,16 @@ pub async fn archive(db: impl PgExecutor<'_>, id: i64) -> Result<(), DbError> {
     Ok(())
 }
 
-/// A new password (`update(password:)`).
+/// A new password (`update(password:)`). The hash always changes (new salt), so the reset
+/// token is cleared (Recoverable's `clear_reset_password_token`).
 pub async fn set_password(
     db: impl PgExecutor<'_>,
     id: i64,
     encrypted_password: &str,
 ) -> Result<(), DbError> {
     sqlx::query!(
-        "UPDATE users SET encrypted_password = $2, updated_at = now() AT TIME ZONE 'UTC'
+        "UPDATE users SET encrypted_password = $2, reset_password_token = NULL,
+                          reset_password_sent_at = NULL, updated_at = now() AT TIME ZONE 'UTC'
          WHERE id = $1",
         id,
         encrypted_password
@@ -813,23 +823,6 @@ pub async fn set_otp_secret(
         "UPDATE users SET otp_secret = $2, updated_at = now() AT TIME ZONE 'UTC' WHERE id = $1",
         id,
         encrypted_secret
-    )
-    .execute(db)
-    .await?;
-    Ok(())
-}
-
-/// `consume_otp!`: stores the current timestep (`save(validate: false)`).
-pub async fn set_consumed_timestep(
-    db: impl PgExecutor<'_>,
-    id: i64,
-    timestep: i32,
-) -> Result<(), DbError> {
-    sqlx::query!(
-        "UPDATE users SET consumed_timestep = $2, updated_at = now() AT TIME ZONE 'UTC'
-         WHERE id = $1",
-        id,
-        timestep
     )
     .execute(db)
     .await?;
