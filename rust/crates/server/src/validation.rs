@@ -11,6 +11,8 @@ struct Error {
     /// Key under `errors.messages`, e.g. `blank`, `too_short`.
     message: &'static str,
     vars: Vec<(&'static str, String)>,
+    /// A message given as text (`errors.add(:email, I18n.t('already_exists'))`).
+    literal: Option<String>,
 }
 
 #[derive(Clone, Debug)]
@@ -50,7 +52,47 @@ impl Errors {
             attribute,
             message,
             vars,
+            literal: None,
         });
+    }
+
+    /// `errors.add(attribute, text)` with an already translated message.
+    pub fn add_literal(&mut self, attribute: &'static str, text: String) {
+        self.errors.push(Error {
+            attribute,
+            message: "",
+            vars: Vec::new(),
+            literal: Some(text),
+        });
+    }
+
+    /// Whether `attribute` has an error.
+    #[must_use]
+    pub fn has(&self, attribute: &str) -> bool {
+        self.errors.iter().any(|e| e.attribute == attribute)
+    }
+
+    fn message(views: &Views, locale: &str, error: &Error, attribute: &str) -> String {
+        if let Some(text) = &error.literal {
+            return text.clone();
+        }
+        let mut vars = error.vars.clone();
+        vars.push(("attribute", attribute.to_owned()));
+        views.t(locale, &format!("errors.messages.{}", error.message), &vars)
+    }
+
+    /// What `field_error_proc` shows under a field: the human attribute name and the
+    /// attribute's messages joined with `, `.
+    #[must_use]
+    pub fn field_message(&self, views: &Views, locale: &str, attribute: &str) -> Option<String> {
+        let human = self.human_attribute(views, locale, attribute);
+        let messages: Vec<String> = self
+            .errors
+            .iter()
+            .filter(|e| e.attribute == attribute)
+            .map(|e| Self::message(views, locale, e, &human))
+            .collect();
+        (!messages.is_empty()).then(|| format!("{human} {}", messages.join(", ")))
     }
 
     #[must_use]
@@ -76,9 +118,7 @@ impl Errors {
             .iter()
             .map(|error| {
                 let attribute = self.human_attribute(views, locale, error.attribute);
-                let mut vars = error.vars.clone();
-                vars.push(("attribute", attribute.clone()));
-                let message = views.t(locale, &format!("errors.messages.{}", error.message), &vars);
+                let message = Self::message(views, locale, error, &attribute);
                 views.t(
                     locale,
                     "errors.format",

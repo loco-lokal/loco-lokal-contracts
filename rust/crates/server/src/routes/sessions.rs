@@ -188,7 +188,19 @@ pub async fn consume_otp(state: &AppState, user: &User, code: &str) -> Result<bo
     else {
         return Ok(false);
     };
-    let Some(totp) = Totp::new(&secret) else {
+    consume_otp_with_secret(state, user, &secret, code).await
+}
+
+/// `validate_and_consume_otp!` with the decrypted secret: the code must match a timestep
+/// after `consumed_timestep` (60 s drift either way), and the step that matched is stored
+/// (`consume_otp!(totp, timestamp)`).
+pub async fn consume_otp_with_secret(
+    state: &AppState,
+    user: &User,
+    secret: &str,
+    code: &str,
+) -> Result<bool, AppError> {
+    let Some(totp) = Totp::new(secret) else {
         return Ok(false);
     };
     let now = chrono::Utc::now().timestamp();

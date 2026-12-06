@@ -64,18 +64,18 @@ fn param_to_i(value: Option<&Value>) -> i64 {
 }
 
 /// `Pagy::Offset` for a page of `limit` items out of `count`.
-struct Pager {
+pub(crate) struct Pager {
     page: i64,
-    limit: i64,
+    pub(crate) limit: i64,
     count: i64,
     last: i64,
-    offset: i64,
-    in_range: bool,
+    pub(crate) offset: i64,
+    pub(crate) in_range: bool,
 }
 
 impl Pager {
     /// `pagy(collection, limit:)`: the `page` and `limit` parameters (`max_limit` 200).
-    fn new(params: &Params, default_limit: i64, count: i64) -> Result<Self, AppError> {
+    pub(crate) fn new(params: &Params, default_limit: i64, count: i64) -> Result<Self, AppError> {
         let page = param_to_i(params.get("page")).max(1);
         let requested = param_to_i(params.get("limit"));
         let limit = if requested == 0 {
@@ -101,7 +101,7 @@ impl Pager {
 
     /// The pagination locals, with links built like `url_for(params:
     /// request.query_parameters.merge('page' => n))`.
-    fn json(&self, path: &str, params: &Params) -> Value {
+    pub(crate) fn json(&self, path: &str, params: &Params) -> Value {
         let (from, to, previous, next) = if self.in_range {
             (
                 (self.offset + 1).min(self.count),

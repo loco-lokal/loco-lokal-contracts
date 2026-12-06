@@ -183,12 +183,27 @@ impl QrCode {
     /// offset, color `000`, no fill, `crispEdges`, standalone, `<rect>` per dark module).
     #[must_use]
     pub fn as_svg_viewbox(&self) -> String {
+        format!(
+            r#"<?xml version="1.0" standalone="yes"?>{}"#,
+            self.svg_tag("")
+        )
+    }
+
+    /// `as_svg(viewbox: true, svg_attributes:)` without the XML declaration (as views
+    /// strip it): `attributes` are written after `shape-rendering`.
+    #[must_use]
+    pub fn as_svg_viewbox_with_attributes(&self, attributes: &str) -> String {
+        self.svg_tag(attributes)
+    }
+
+    fn svg_tag(&self, attributes: &str) -> String {
         const MODULE_SIZE: usize = 11;
         let size = self.module_count() * MODULE_SIZE;
         let mut out = String::with_capacity(400 + self.module_count().pow(2) * 35);
         write!(
             out,
-            r#"<?xml version="1.0" standalone="yes"?><svg version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:ev="http://www.w3.org/2001/xml-events" viewBox="0 0 {size} {size}" shape-rendering="crispEdges">"#
+            r#"<svg version="1.1" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:ev="http://www.w3.org/2001/xml-events" viewBox="0 0 {size} {size}" shape-rendering="crispEdges"{}{attributes}>"#,
+            if attributes.is_empty() { "" } else { " " }
         )
         .expect("writing to a String cannot fail");
         for (c, row) in self.modules.iter().enumerate() {

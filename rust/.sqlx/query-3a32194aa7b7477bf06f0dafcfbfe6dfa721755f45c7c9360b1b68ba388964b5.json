@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT u.uuid FROM users u\n         WHERE u.role = $2 AND u.account_id IN (\n           SELECT l.linked_account_id FROM account_linked_accounts l\n           WHERE l.account_id = $1 AND l.account_type = 'testing')\n         ORDER BY u.id LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "uuid",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "users",
+            "name": "uuid"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "3a32194aa7b7477bf06f0dafcfbfe6dfa721755f45c7c9360b1b68ba388964b5"
+}

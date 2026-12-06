@@ -1,0 +1,23 @@
+{#- Port of app/views/sms_settings/index.html.erb with _placeholder, outside the Hotwire
+    Native apps. -#}
+{% extends "layouts/application.html" %}
+{% block content %}
+<div class="flex flex-wrap space-y-4 md:flex-nowrap md:space-y-0">
+  {% include "shared/_settings_nav.html" %}
+  <div class="flex-grow max-w-xl mx-auto">
+    <h1 class="text-3xl md:text-4xl font-bold mb-4">SMS</h1>
+    <div class="alert">
+  {{ svg_icon('info_circle', class='w-6 h-6') }}
+  <div>
+    <p class="font-bold">
+      {{ t('send_signature_requests_via_sms') }}
+    </p>
+    <p class="text-gray-700">
+      {{ t('unlock_with_docuseal_pro') }}
+    </p>
+  </div>
+</div>
+  </div>
+  <div class="w-0 lg:w-52"></div>
+</div>
+{% endblock %}

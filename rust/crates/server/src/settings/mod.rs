@@ -1,15 +1,20 @@
 //! Account and personal settings: `SettingsController` (`/settings`), `AccountsController`,
 //! `PersonalizationSettingsController`, `NotificationsSettingsController`,
 //! `EsignSettingsController`, `AccountConfigsController`, `AccountCustomFieldsController`,
-//! `UserConfigsController`, `UserSignaturesController`, `UserInitialsController` and
-//! `EncryptedUserConfigsController`.
+//! `UserConfigsController`, `UserSignaturesController`, `UserInitialsController`,
+//! `EncryptedUserConfigsController`, the users (`UsersController`,
+//! `UsersSendResetPasswordController`), the profile (`ProfileController`,
+//! `MfaSetupController`), test mode (`TestingAccountsController`) and the SSO and SMS
+//! placeholders.
 
 pub mod account;
 pub mod configs;
 pub mod esign;
 pub mod notifications;
 pub mod personalization;
+pub mod profile;
 pub mod signatures;
+pub mod users;
 
 use axum::{
     Router,
@@ -86,6 +91,47 @@ pub fn router() -> Router<AppState> {
                 .delete(signatures::initials_destroy),
         )
         .route("/user_initials/edit", get(signatures::initials_edit))
+        .route("/settings/users", get(users::index))
+        .route("/settings/users.csv", get(users::index))
+        .route("/settings/users.json", get(users::index))
+        .route("/settings/users.html", get(users::index))
+        .route("/settings/users/{status}", get(users::index_status))
+        .route("/users", post(users::create))
+        .route("/users/new", get(users::new))
+        .route(
+            "/users/{id}",
+            axum::routing::put(users::update)
+                .patch(users::update)
+                .delete(users::destroy),
+        )
+        .route("/users/{id}/edit", get(users::edit))
+        .route(
+            "/users/{id}/send_reset_password",
+            axum::routing::put(users::send_reset_password).patch(users::send_reset_password),
+        )
+        .route("/settings/profile", get(profile::index))
+        .route(
+            "/settings/profile/update_contact",
+            axum::routing::patch(profile::update_contact),
+        )
+        .route(
+            "/settings/profile/update_password",
+            axum::routing::patch(profile::update_password),
+        )
+        .route(
+            "/mfa_setup",
+            get(profile::mfa_show)
+                .post(profile::mfa_create)
+                .delete(profile::mfa_destroy),
+        )
+        .route("/mfa_setup/new", get(profile::mfa_new))
+        .route("/mfa_setup/edit", get(profile::mfa_edit))
+        .route(
+            "/testing_account",
+            post(profile::testing_create).delete(profile::testing_destroy),
+        )
+        .route("/settings/sso", get(profile::sso))
+        .route("/settings/sms", get(profile::sms))
 }
 
 fn env_present(key: &str) -> bool {

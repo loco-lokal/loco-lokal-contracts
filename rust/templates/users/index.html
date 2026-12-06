@@ -1,0 +1,161 @@
+{#- Port of app/views/users/index.html.erb (with the empty users/_extra_buttons and
+    users/_bottom_links), outside multitenant mode and the Hotwire Native apps. Locals:
+    `status` (`params[:status]`, none when blank), `heading`, `users` (`id`, `initials`,
+    `email`, `full_name`, `role`, `last_session`, `can_edit`, `can_remove`,
+    `can_unarchive`), `bottom_links` (`archived`, `integration`), `pagy`. -#}
+{% extends "layouts/application.html" %}
+{% block content %}
+<div class="flex-wrap space-y-4 md:flex md:flex-nowrap md:space-y-0 md:space-x-10">
+  {% include "shared/_settings_nav.html" %}
+  <div class="md:flex-grow">
+    <div class="flex flex-wrap items-center md:items-end gap-x-4 md:gap-y-2 md:mb-4 min-h-12">
+      <h1 class="text-3xl md:text-4xl font-bold truncate min-w-0 mr-auto md:order-1">
+          {{ heading }}
+      </h1>
+      {% if not status %}
+            <a class="shrink-0 md:order-3 btn btn-primary btn-md gap-2" title="{{ t('new_user') }}" data-turbo-frame="modal" href="/users/new">
+              {{ svg_icon('plus', class='w-6 h-6') }}
+              <span class="md:hidden">{{ t('new') }}</span>
+              <span class="hidden md:inline">{{ t('new_user') }}</span>
+</a>
+      {%- endif %}    </div>
+    <div class="md:hidden divide-y divide-base-300">
+      {% for user in users %}
+        <div class="flex items-center gap-3 py-4">
+          <span class="flex items-center justify-center w-10 h-10 rounded-full bg-base-300 text-sm">
+            {{ user.initials }}
+          </span>
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center gap-2">
+              <span class="font-semibold truncate">{{ user.full_name or user.email }}</span>
+              <span class="badge badge-info badge-outline badge-sm whitespace-nowrap shrink-0">{{ t(user.role) }}</span>
+            </div>
+            {% if user.full_name %}
+              <div class="text-sm text-base-content/70 truncate">{{ user.email }}</div>
+            {% endif %}
+          </div>
+          {% if user.can_edit or user.can_remove or user.can_unarchive %}
+            <native-menu class="dropdown dropdown-end">
+              <label tabindex="0" aria-label="{{ t('more') }}" class="btn btn-ghost btn-circle btn-sm">
+                {{ svg_icon('dots_vertical', class='w-5 h-5') }}
+              </label>
+              <ul tabindex="0" class="z-10 dropdown-content p-2 mt-2 shadow menu bg-base-100 rounded-box" style="min-width: 160px;">
+                {% if user.can_edit %}
+                  <li>
+                    <native-menu-action data-icon="pencil" data-label="{{ t('edit') }}" class="grid-cols-1 p-0">
+                      <a class="flex items-center gap-2 px-4 py-2" data-turbo-frame="modal" href="/users/{{ user.id }}/edit">
+                        {{ svg_icon('pencil', class='w-5 h-5 flex-shrink-0') }}
+                        <span>{{ t('edit') }}</span>
+</a>                    </native-menu-action>
+                  </li>
+                {% endif %}
+                {% if user.can_remove %}
+                  <li>
+                    <native-menu-action data-icon="trash" data-label="{{ t('remove') }}" data-destructive="true" class="grid-cols-1 p-0">
+                      <button form="remove_user_{{ user.id }}" class="flex items-center gap-2 px-4 py-2 w-full text-error" data-turbo-confirm="{{ t('are_you_sure_') }}">
+                        {{ svg_icon('trash', class='w-5 h-5 flex-shrink-0') }}
+                        <span>{{ t('remove') }}</span>
+                      </button>
+                      <form id="remove_user_{{ user.id }}" class="hidden" method="post" action="/users/{{ user.id }}"><input type="hidden" name="_method" value="delete" /><button type="submit"></button><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" /></form>
+                    </native-menu-action>
+                  </li>
+                {% endif %}
+                {% if user.can_unarchive %}
+                  <li>
+                    <native-menu-action data-icon="rotate" data-label="{{ t('unarchive') }}" class="grid-cols-1 p-0">
+                      <button form="unarchive_user_{{ user.id }}" class="flex items-center gap-2 px-4 py-2 w-full" data-turbo-confirm="{{ t('are_you_sure_') }}">
+                        {{ svg_icon('rotate', class='w-5 h-5 flex-shrink-0') }}
+                        <span>{{ t('unarchive') }}</span>
+                      </button>
+                      <form id="unarchive_user_{{ user.id }}" class="hidden" method="post" action="/users/{{ user.id }}"><input type="hidden" name="_method" value="put" /><button type="submit"></button><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" /><input type="hidden" name="user[archived_at]" /></form>
+                    </native-menu-action>
+                  </li>
+                {% endif %}
+              </ul>
+            </native-menu>
+          {% endif %}
+        </div>
+      {% endfor %}
+    </div>
+      <div class="hidden md:block overflow-x-auto">
+        <table class="table w-full table-lg rounded-b-none overflow-hidden">
+          <thead class="bg-base-200">
+            <tr class="text-neutral uppercase">
+              <th>
+                {{ t('name') }}
+              </th>
+              <th>
+                {{ t('email') }}
+              </th>
+              <th>
+                {{ t('role') }}
+              </th>
+              <th>
+                {{ t('last_session') }}
+              </th>
+              <th class="text-right" width="1px">
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for user in users %}
+              <tr>
+                <td>
+                  {{ user.full_name }}
+                </td>
+                <td>
+                    {{ user.email }}
+                </td>
+                <td>
+                  <span class="badge badge-info badge-outline whitespace-nowrap">
+                    {{ t(user.role) }}
+                  </span>
+                </td>
+                <td>
+                  {{ user.last_session or '-' }}
+                </td>
+                <td class="flex items-center space-x-2 justify-end">
+                  {% if user.can_edit %}
+                    <a class="btn btn-outline btn-xs" title="{{ t('edit') }}" data-turbo-frame="modal" href="/users/{{ user.id }}/edit">
+                      {{ t('edit') }}
+</a>
+                  {%- endif %}
+                  {%- if user.can_remove %}                    <form class="button_to" method="post" action="/users/{{ user.id }}"><input type="hidden" name="_method" value="delete" /><button class="btn btn-outline btn-error btn-xs" title="{{ t('remove') }}" data-turbo-confirm="{{ t('are_you_sure_') }}" type="submit">
+                      {{ t('remove') }}
+</button><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" /></form>
+                  {%- endif %}
+                  {%- if user.can_unarchive %}                    <form class="button_to" method="post" action="/users/{{ user.id }}"><input type="hidden" name="_method" value="put" /><button class="btn btn-outline btn-xs" title="{{ t('unarchive') }}" data-turbo-confirm="{{ t('are_you_sure_') }}" type="submit">
+                      {{ t('unarchive') }}
+</button><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" /><input type="hidden" name="user[archived_at]" /></form>
+                  {%- endif %}                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% set bottom_links_html %}<div class="flex items-center space-x-1">
+  {% if status == 'archived' or status == 'integration' %}
+    <a class="link text-sm" href="/settings/users">{{ t('view_active') }}</a>
+  {% else %}
+    {% if bottom_links.integration %}
+      <a class="link text-sm" href="/settings/users/integration">{{ t('view_embedding_users') }}</a>
+      {% if bottom_links.archived %}
+        <span class="text-neutral-700">|</span>
+      {% endif %}
+    {% endif %}
+    {% if bottom_links.archived %}
+      <a class="link text-sm" href="/settings/users/archived">{{ t('view_archived') }}</a>
+    {% endif %}
+  {% endif %}
+</div>
+{% endset %}
+    {% if pagy.pages > 1 %}
+      {% with items_name='users', right_additional_html=none, left_additional_html=bottom_links_html %}{% include "shared/_pagination.html" %}{% endwith %}
+    {% else %}
+      <div class="mt-2">
+        {{ bottom_links_html }}
+      </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}

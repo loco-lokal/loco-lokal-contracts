@@ -134,6 +134,7 @@ pub async fn send_reset_password_instructions(
         }),
     )?;
 
+    let message_uuid = uuid::Uuid::new_v4().to_string();
     let email = Email {
         from: None,
         to: vec![user.email.clone()],
@@ -148,10 +149,25 @@ pub async fn send_reset_password_instructions(
         html,
         text: None,
         attachments: Vec::new(),
-        headers: Vec::new(),
+        headers: vec![("X-Message-Uuid".to_owned(), message_uuid.clone())],
     };
-    if let Err(err) = state.mailer.deliver(&email).await {
-        tracing::error!(%err, user_id = user.id, "sending reset password instructions failed");
+    match state.mailer.deliver(&email).await {
+        // `devise_mail` tags the message (`assign_message_metadata`), so
+        // `ActionMailerEventsObserver` records it.
+        Ok(delivered) => {
+            crate::mail::record_delivery_for(
+                state,
+                user.account_id,
+                "reset_password_instructions",
+                &message_uuid,
+                ("User", user.id),
+                &delivered,
+            )
+            .await;
+        }
+        Err(err) => {
+            tracing::error!(%err, user_id = user.id, "sending reset password instructions failed");
+        }
     }
     Ok(())
 }

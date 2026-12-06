@@ -1,0 +1,9 @@
+{#- Port of app/views/mfa_setup/new.html.erb. `layout` is the application layout or
+    turbo-rails' frame layout. Locals: see mfa_setup/_form. -#}
+{% extends layout %}
+{% import "shared/_turbo_modal.html" as modal %}
+{% block content %}
+{% call modal.turbo_modal(t('setup_2fa')) %}
+  {% include "mfa_setup/_form.html" %}
+{% endcall %}
+{% endblock %}

@@ -1,0 +1,22 @@
+{#- Port of app/views/mfa_setup/edit.html.erb. `layout` is the application layout,
+    turbo-rails' frame layout, or `layouts/bare.html` inside a turbo stream. Locals:
+    `error_message`. -#}
+{% extends layout %}
+{% import "shared/_turbo_modal.html" as modal %}
+{% import "shared/_button_title.html" as buttons %}
+{% block content %}
+{% call modal.turbo_modal(t('remove_2fa')) %}
+  <form data-turbo-frame="_top" action="/mfa_setup" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="delete" /><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" />
+    <div class="form-control my-6 space-y-2">
+      <input required="required" inputmode="numeric" placeholder="XXXXXX" class="base-input text-center" type="text" name="otp_attempt" id="otp_attempt" />
+      <span>
+        {{ error_message or '' }}
+      </span>
+    </div>
+    <div class="form-control mt-4">
+      <button name="button" type="submit" class="base-button">{{ buttons.button_title(title=t('remove_2fa'), disabled_with=t('submitting')) }}
+</button>
+    </div>
+</form>
+{% endcall %}
+{% endblock %}

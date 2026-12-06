@@ -183,8 +183,13 @@ fn turbo_frame_request(headers: &HeaderMap) -> bool {
 /// `render turbo_stream: turbo_stream.replace(target, partial:)`. `html` is the rendered
 /// partial; ERB keeps its trailing newline, which minijinja drops.
 pub(crate) fn turbo_stream_replace(target: &str, html: &str) -> Response {
+    turbo_stream_replace_exact(target, &format!("{html}\n"))
+}
+
+/// `turbo_stream.replace` with `html` as it is, without the newline before `</template>`.
+pub(crate) fn turbo_stream_replace_exact(target: &str, html: &str) -> Response {
     let body = format!(
-        "<turbo-stream action=\"replace\" target=\"{}\"><template>{html}\n</template></turbo-stream>",
+        "<turbo-stream action=\"replace\" target=\"{}\"><template>{html}</template></turbo-stream>",
         loco_views::assets::escape_attr(target)
     );
     let mut response = (StatusCode::OK, body).into_response();

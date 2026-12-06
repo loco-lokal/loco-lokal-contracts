@@ -1,0 +1,9 @@
+{#- Port of app/views/users/edit.html.erb. `layout` is the application layout, turbo-rails'
+    frame layout, or `layouts/bare.html` inside a turbo stream. Locals: see users/_form. -#}
+{% extends layout %}
+{% import "shared/_turbo_modal.html" as modal %}
+{% block content %}
+{% call modal.turbo_modal(t('edit_user')) %}
+  {% include "users/_form.html" %}
+{% endcall %}
+{% endblock %}
