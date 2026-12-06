@@ -761,11 +761,11 @@ pub async fn update_attributes(
     attrs: &UserAttributes<'_>,
 ) -> Result<(), DbError> {
     sqlx::query!(
-        "UPDATE users SET first_name = $2, last_name = $3, email = $4, role = $5,
+        "UPDATE users SET first_name = $2, last_name = $3, email = $4::varchar, role = $5,
                           archived_at = $6, otp_required_for_login = $7,
-                          reset_password_token = CASE WHEN email IS DISTINCT FROM $4 THEN NULL
+                          reset_password_token = CASE WHEN email IS DISTINCT FROM $4::varchar THEN NULL
                                                       ELSE reset_password_token END,
-                          reset_password_sent_at = CASE WHEN email IS DISTINCT FROM $4 THEN NULL
+                          reset_password_sent_at = CASE WHEN email IS DISTINCT FROM $4::varchar THEN NULL
                                                         ELSE reset_password_sent_at END,
                           updated_at = now() AT TIME ZONE 'UTC'
          WHERE id = $1",
