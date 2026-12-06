@@ -134,6 +134,14 @@ impl Session {
         inner.dirty = true;
     }
 
+    /// Devise's `bypass_sign_in` after a password change: the same session, with the new
+    /// password's salt.
+    pub fn set_auth_salt(&self, auth_salt: &str) {
+        let mut inner = self.lock();
+        inner.auth_salt = Some(auth_salt.to_owned());
+        inner.dirty = true;
+    }
+
     /// Clears the user and all session data, keeping only the flash about to be set.
     pub fn sign_out(&self) {
         let mut inner = self.lock();

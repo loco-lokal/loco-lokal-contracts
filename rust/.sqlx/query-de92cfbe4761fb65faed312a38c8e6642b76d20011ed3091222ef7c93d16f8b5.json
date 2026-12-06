@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE users SET first_name = $2, last_name = $3, email = $4, role = $5,\n                          archived_at = $6, otp_required_for_login = $7,\n                          updated_at = now() AT TIME ZONE 'UTC'\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Varchar",
+        "Varchar",
+        "Varchar",
+        "Varchar",
+        "Timestamp",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "de92cfbe4761fb65faed312a38c8e6642b76d20011ed3091222ef7c93d16f8b5"
+}

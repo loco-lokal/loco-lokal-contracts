@@ -245,7 +245,7 @@ fn blank_message(locale: &str) -> &'static str {
 }
 
 /// An attribute value as Nokogiri's HTML serializer writes it.
-fn nokogiri_attr(value: &str) -> String {
+pub(crate) fn nokogiri_attr(value: &str) -> String {
     let mut out = String::with_capacity(value.len());
     for c in value.chars() {
         match c {

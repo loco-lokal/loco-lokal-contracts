@@ -1,0 +1,60 @@
+{#- Port of app/views/users/_form.html.erb outside multitenant mode and the iOS app. Locals:
+    `form` (`id`, none for a new user; the rendered `first_name_html`, `last_name_html`,
+    `email_html` and `password_html` inputs; `show_otp`, `show_role`, `role_label`,
+    `can_send_emails`). -#}
+{% import "shared/_button_title.html" as buttons %}
+<form data-turbo-frame="_top" class="space-y-4" id="{% if form.id %}edit_user_{{ form.id }}{% else %}new_user{% endif %}" action="/users{% if form.id %}/{{ form.id }}{% endif %}" accept-charset="UTF-8" method="post">{% if form.id %}<input type="hidden" name="_method" value="patch" />{% endif %}<input type="hidden" name="authenticity_token" value="{{ csrf_token }}" />
+  <div class="space-y-2">
+    <div class="flex space-x-4">
+      <div class="w-full">
+        <label class="label" for="user_first_name">{{ t('first_name') }}</label>
+        {{ form.first_name_html | safe }}
+      </div>
+      <div class="w-full">
+        <label class="label" for="user_last_name">{{ t('last_name') }}</label>
+        {{ form.last_name_html | safe }}
+      </div>
+    </div>
+    <div class="form-control">
+      <label class="label" for="user_email">{{ t('email') }}</label>
+      {{ form.email_html | safe }}
+      {% if form.can_send_emails %}
+        <span class="label-text-alt mt-2 mx-1">
+          {{ t('click_here_to_send_a_reset_password_email_html') | safe }}
+        </span>
+      {% endif %}
+    </div>
+    {% if not form.id %}
+      <div class="form-control">
+        <label class="label" for="user_password">{{ t('password') }}</label>
+        {{ form.password_html | safe }}
+      </div>
+    {% endif %}
+    {% if form.show_role %}
+      {% if form.show_otp %}
+        <div class="form-control">
+          <label class="label" for="user_otp_required_for_login">{{ t('two_factor_authentication') }}</label>
+          <select class="base-select" name="user[otp_required_for_login]" id="user_otp_required_for_login"><option selected="selected" value="true">{{ t('enabled') }}</option>
+<option value="false">{{ t('disabled') }}</option></select>
+        </div>
+      {% endif %}
+      <div class="form-control">
+  <label class="label" for="user_role">{{ form.role_label }}</label>
+  <select class="base-select" name="user[role]" id="user_role">
+    <option value="admin">{{ t('admin') }}</option>
+    <option value="editor" disabled>{{ t('editor') }}</option>
+    <option value="viewer" disabled>{{ t('viewer') }}</option>
+</select>    <div class="text-sm mt-3 px-4 py-2 bg-base-300 rounded-full block">
+      {{ svg_icon('info_circle', class='w-4 h-4 inline align-text-bottom') }}
+      {{ t('unlock_more_user_roles_with_docuseal_pro') }}
+    </div>
+</div>
+    {% endif %}
+  </div>
+  <div class="form-control pt-2">
+    <button name="button" type="submit" class="base-button">{{ buttons.button_title(title=t('submit'), disabled_with=t('submitting')) }}
+</button>
+  </div>
+</form>
+{%- if form.id %}  <form class="button_to" method="post" action="/users/{{ form.id }}/send_reset_password"><input type="hidden" name="_method" value="put" /><button id="resend_password_button" class="hidden" data-turbo-confirm="{{ t('are_you_sure_') }}" data-turbo-frame="_top" type="submit">/users/{{ form.id }}/send_reset_password</button><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" /></form>
+{%- endif %}

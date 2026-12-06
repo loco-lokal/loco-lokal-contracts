@@ -216,7 +216,8 @@ pub async fn record_sign_in(
 }
 
 /// Lockable after a failed attempt: increments `failed_attempts` and sets `locked_at`
-/// once it reaches `maximum_attempts` (an existing lock is kept). Returns the new
+/// once it reaches `maximum_attempts` (an existing lock is kept). Like Devise's
+/// `increment_counter`, only locking (`lock_access!`) moves `updated_at`. Returns the new
 /// `(failed_attempts, locked_at)`.
 pub async fn record_failed_attempt(
     db: impl PgExecutor<'_>,
@@ -230,7 +231,10 @@ pub async fn record_failed_attempt(
                 WHEN locked_at IS NULL AND failed_attempts + 1 >= $2 THEN now() AT TIME ZONE 'UTC'
                 ELSE locked_at
             END,
-            updated_at = now() AT TIME ZONE 'UTC'
+            updated_at = CASE
+                WHEN locked_at IS NULL AND failed_attempts + 1 >= $2 THEN now() AT TIME ZONE 'UTC'
+                ELSE updated_at
+            END
          WHERE id = $1
          RETURNING failed_attempts, locked_at",
         id,
@@ -601,5 +605,272 @@ pub async fn account_exists(db: impl PgExecutor<'_>, id: i64) -> Result<bool, Db
         id
     )
     .fetch_one(db)
+    .await?)
+}
+
+/// The lists of `UsersController#index` (`params[:status]`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum UserList {
+    /// `active.where.not(role: 'integration')`.
+    Active,
+    /// `archived.where.not(role: 'integration')`.
+    Archived,
+    /// `active.where(role: 'integration')`.
+    Integration,
+}
+
+impl UserList {
+    fn flags(self) -> (bool, bool) {
+        match self {
+            Self::Active => (false, false),
+            Self::Archived => (true, false),
+            Self::Integration => (false, true),
+        }
+    }
+}
+
+/// The account's users of a list, newest first (`order(id: :desc)`); all of them when
+/// `limit` is `None`.
+pub async fn list_in_account(
+    db: impl PgExecutor<'_>,
+    account_id: i64,
+    list: UserList,
+    limit: Option<i64>,
+    offset: i64,
+) -> Result<Vec<User>, DbError> {
+    let (archived, integration) = list.flags();
+    Ok(select_user!(
+        "account_id = $1 AND (archived_at IS NOT NULL) = $2 AND (role = 'integration') = $3
+         ORDER BY id DESC LIMIT $4 OFFSET $5",
+        account_id,
+        archived,
+        integration,
+        limit,
+        offset
+    )
+    .fetch_all(db)
+    .await?)
+}
+
+pub async fn count_in_account(
+    db: impl PgExecutor<'_>,
+    account_id: i64,
+    list: UserList,
+) -> Result<i64, DbError> {
+    let (archived, integration) = list.flags();
+    Ok(sqlx::query_scalar!(
+        r#"SELECT COUNT(*) AS "count!" FROM users
+           WHERE account_id = $1 AND (archived_at IS NOT NULL) = $2
+             AND (role = 'integration') = $3"#,
+        account_id,
+        archived,
+        integration
+    )
+    .fetch_one(db)
+    .await?)
+}
+
+/// `User.accessible_by(current_ability).find_by(email:)`: the account's user with exactly
+/// this stored email.
+pub async fn find_in_account_by_email(
+    db: impl PgExecutor<'_>,
+    account_id: i64,
+    email: &str,
+) -> Result<Option<User>, DbError> {
+    Ok(
+        select_user!("account_id = $1 AND email = $2 LIMIT 1", account_id, email)
+            .fetch_optional(db)
+            .await?,
+    )
+}
+
+/// A user as `UsersController#create` saves it.
+pub struct InvitedUser<'a> {
+    pub account_id: i64,
+    pub first_name: Option<&'a str>,
+    pub last_name: Option<&'a str>,
+    pub email: &'a str,
+    pub role: &'a str,
+    pub encrypted_password: &'a str,
+}
+
+/// Inserts a new user (the email is stored as given; normalize it first).
+pub async fn insert_invited(
+    db: impl PgExecutor<'_>,
+    user: &InvitedUser<'_>,
+) -> Result<i64, DbError> {
+    Ok(sqlx::query_scalar!(
+        "INSERT INTO users (account_id, first_name, last_name, email, role, encrypted_password,
+                            uuid, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC')
+         RETURNING id",
+        user.account_id,
+        user.first_name,
+        user.last_name,
+        user.email,
+        user.role,
+        user.encrypted_password,
+        uuid::Uuid::new_v4().to_string(),
+    )
+    .fetch_one(db)
+    .await?)
+}
+
+/// Re-invites an archived user of the account (`UsersController#create` with an existing
+/// email): new names, role and password, no longer archived.
+pub async fn reinvite(
+    db: impl PgExecutor<'_>,
+    user: &InvitedUser<'_>,
+    id: i64,
+) -> Result<(), DbError> {
+    sqlx::query!(
+        "UPDATE users SET first_name = $2, last_name = $3, role = $4, account_id = $5,
+                          encrypted_password = $6, archived_at = NULL,
+                          updated_at = now() AT TIME ZONE 'UTC'
+         WHERE id = $1",
+        id,
+        user.first_name,
+        user.last_name,
+        user.role,
+        user.account_id,
+        user.encrypted_password,
+    )
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+/// The columns the user forms change.
+pub struct UserAttributes<'a> {
+    pub first_name: Option<&'a str>,
+    pub last_name: Option<&'a str>,
+    pub email: &'a str,
+    pub role: &'a str,
+    pub archived_at: Option<NaiveDateTime>,
+    pub otp_required_for_login: bool,
+}
+
+/// Saves changed attributes (`update`), moving `updated_at`.
+pub async fn update_attributes(
+    db: impl PgExecutor<'_>,
+    id: i64,
+    attrs: &UserAttributes<'_>,
+) -> Result<(), DbError> {
+    sqlx::query!(
+        "UPDATE users SET first_name = $2, last_name = $3, email = $4, role = $5,
+                          archived_at = $6, otp_required_for_login = $7,
+                          updated_at = now() AT TIME ZONE 'UTC'
+         WHERE id = $1",
+        id,
+        attrs.first_name,
+        attrs.last_name,
+        attrs.email,
+        attrs.role,
+        attrs.archived_at,
+        attrs.otp_required_for_login,
+    )
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+/// `update!(archived_at: Time.current)`.
+pub async fn archive(db: impl PgExecutor<'_>, id: i64) -> Result<(), DbError> {
+    sqlx::query!(
+        "UPDATE users SET archived_at = now() AT TIME ZONE 'UTC', updated_at = now() AT TIME ZONE 'UTC'
+         WHERE id = $1",
+        id
+    )
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+/// A new password (`update(password:)`).
+pub async fn set_password(
+    db: impl PgExecutor<'_>,
+    id: i64,
+    encrypted_password: &str,
+) -> Result<(), DbError> {
+    sqlx::query!(
+        "UPDATE users SET encrypted_password = $2, updated_at = now() AT TIME ZONE 'UTC'
+         WHERE id = $1",
+        id,
+        encrypted_password
+    )
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+/// `otp_secret ||= User.generate_otp_secret; save!` (the encrypted secret).
+pub async fn set_otp_secret(
+    db: impl PgExecutor<'_>,
+    id: i64,
+    encrypted_secret: &str,
+) -> Result<(), DbError> {
+    sqlx::query!(
+        "UPDATE users SET otp_secret = $2, updated_at = now() AT TIME ZONE 'UTC' WHERE id = $1",
+        id,
+        encrypted_secret
+    )
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+/// `consume_otp!`: stores the current timestep (`save(validate: false)`).
+pub async fn set_consumed_timestep(
+    db: impl PgExecutor<'_>,
+    id: i64,
+    timestep: i32,
+) -> Result<(), DbError> {
+    sqlx::query!(
+        "UPDATE users SET consumed_timestep = $2, updated_at = now() AT TIME ZONE 'UTC'
+         WHERE id = $1",
+        id,
+        timestep
+    )
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+/// Turns two-factor sign-in on (`otp_required_for_login = true; save!`), or off with the
+/// secret removed (`update!(otp_required_for_login: false, otp_secret: nil)`).
+pub async fn set_otp_required(
+    db: impl PgExecutor<'_>,
+    id: i64,
+    required: bool,
+) -> Result<(), DbError> {
+    sqlx::query!(
+        "UPDATE users SET otp_required_for_login = $2,
+                          otp_secret = CASE WHEN $2 THEN otp_secret ELSE NULL END,
+                          updated_at = now() AT TIME ZONE 'UTC'
+         WHERE id = $1",
+        id,
+        required
+    )
+    .execute(db)
+    .await?;
+    Ok(())
+}
+
+/// The uuid of `account.testing_accounts`' first admin
+/// (`User.where(role: :admin).order(:id).find_by(account: account.testing_accounts)`).
+pub async fn testing_admin_uuid(
+    db: impl PgExecutor<'_>,
+    account_id: i64,
+) -> Result<Option<String>, DbError> {
+    Ok(sqlx::query_scalar!(
+        "SELECT u.uuid FROM users u
+         WHERE u.role = $2 AND u.account_id IN (
+           SELECT l.linked_account_id FROM account_linked_accounts l
+           WHERE l.account_id = $1 AND l.account_type = 'testing')
+         ORDER BY u.id LIMIT 1",
+        account_id,
+        ADMIN_ROLE
+    )
+    .fetch_optional(db)
     .await?)
 }

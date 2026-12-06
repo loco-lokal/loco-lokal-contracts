@@ -1,0 +1,114 @@
+{#- Port of app/views/profile/index.html.erb (with the empty profile/_email_configs),
+    outside multitenant mode and the Hotwire Native apps. Locals: `user_id`, `contact` and
+    `password` (the rendered inputs, with `field_error_proc` applied), `has_errors`,
+    `signature_url`, `initials_url`, `show_password`, `can_send_emails`,
+    `otp_required_for_login`. -#}
+{% extends "layouts/application.html" %}
+{% import "shared/_button_title.html" as buttons %}
+{% block content %}
+<div class="flex flex-wrap space-y-4 md:flex-nowrap md:space-y-0">
+  {% include "shared/_settings_nav.html" %}
+  <div class="flex-grow max-w-xl mx-auto">
+    <h1 class="text-3xl md:text-4xl font-bold mb-4">
+      {{ t('profile') }}
+    </h1>
+    <form class="space-y-4" id="edit_user_{{ user_id }}" autocomplete="off" action="/settings/profile/update_contact" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="patch" /><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" />
+      <div class="grid md:grid-cols-2 gap-4">
+        <div class="form-control">
+          <label class="label" for="user_first_name">{{ t('first_name') }}</label>
+          {{ contact.first_name_html | safe }}
+        </div>
+        <div class="form-control">
+          <label class="label" for="user_last_name">{{ t('last_name') }}</label>
+          {{ contact.last_name_html | safe }}
+        </div>
+      </div>
+      <div class="form-control">
+        <label class="label" for="user_email">{{ t('email') }}</label>
+        {{ contact.email_html | safe }}
+      </div>
+      <div class="form-control pt-2">
+        <button name="button" type="submit" class="base-button">{{ buttons.button_title(title=t('update'), disabled_with=t('updating')) }}
+</button>
+      </div>
+</form>
+    <p class="text-2xl font-bold mt-8 mb-4">
+      {{ t('signature') }}
+    </p>
+    {% if signature_url %}
+      <div class="flex justify-center mb-4 relative">
+        <form class="button_to" method="post" action="/user_signature"><input type="hidden" name="_method" value="delete" /><button class="right-0 top-0 absolute link" type="submit">{{ buttons.button_title(title=t('remove'), disabled_with=t('removing')) }}
+</button><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" /></form>
+        <img src="{{ signature_url }}" style="height: 130px; width: 100%; object-fit: contain;">
+      </div>
+    {% endif %}
+    <a href="/user_signature/edit" data-turbo-frame="modal" data-native-modal="medium" aria-label="{{ t('update_signature') }}" class="base-button w-full">
+      {{ t('update_signature') }}
+    </a>
+    <p class="text-2xl font-bold mt-8 mb-4">
+      {{ t('initials') }}
+    </p>
+    {% if initials_url %}
+      <div class="flex justify-center mb-4 relative">
+        <form class="button_to" method="post" action="/user_initials"><input type="hidden" name="_method" value="delete" /><button class="right-0 top-0 absolute link" type="submit">{{ buttons.button_title(title=t('remove'), disabled_with=t('removing')) }}
+</button><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" /></form>
+        <img src="{{ initials_url }}" style="height: 130px; width: 100%; object-fit: contain;">
+      </div>
+    {% endif %}
+    <a href="/user_initials/edit" data-turbo-frame="modal" data-native-modal="medium" aria-label="{{ t('update_initials') }}" class="base-button w-full">
+      {{ t('update_initials') }}
+    </a>
+    {% if show_password %}
+      <p class="text-2xl font-bold mt-8 mb-4">
+        {{ t('change_password') }}
+      </p>
+      <form class="edit_user" id="edit_user_{{ user_id }}" autocomplete="off" action="/settings/profile/update_password" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="patch" /><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" />
+        <label class="label" for="user_password">{{ t('new_password') }}</label>
+        {{ password.password_html | safe }}
+        <div class="{% if not has_errors %}peer-invalid:hidden{% endif %} space-y-4 mt-4">
+          <div class="form-control">
+            <label class="label" for="user_password_confirmation">{{ t('confirm_password') }}</label>
+            {{ password.confirmation_html | safe }}
+          </div>
+          <div class="form-control">
+            <label class="label" for="user_current_password">{{ t('current_password') }}</label>
+            {{ password.current_html | safe }}
+            {% if can_send_emails %}
+              <span class="label-text-alt mt-1">
+                {{ t('dont_remember_your_current_password_click_here_to_reset_it_html') | safe }}
+              </span>
+            {% endif %}
+          </div>
+          <div class="form-control">
+            <button name="button" type="submit" class="base-button">{{ buttons.button_title(title=t('update'), disabled_with=t('updating')) }}
+</button>
+          </div>
+        </div>
+</form>      <form class="button_to" method="post" action="/users/{{ user_id }}/send_reset_password"><input type="hidden" name="_method" value="put" /><button id="resend_password_button" class="hidden" data-turbo-confirm="{{ t('are_you_sure_') }}" type="submit">/users/{{ user_id }}/send_reset_password</button><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" /></form>
+      <p class="text-2xl font-bold mt-8 mb-4">
+        {{ t('two_factor_authentication') }}
+      </p>
+      <div class="space-y-4">
+        {% if otp_required_for_login %}
+          <p class="flex items-center space-x-1">
+            {{ svg_icon('circle_check', class='stroke-success inline flex-none w-5 h-5') }}
+            <span>
+              {{ t('2fa_has_been_configured') }}
+            </span>
+          </p>
+          <a href="/mfa_setup/edit" data-turbo-frame="modal" aria-label="{{ t('remove_2fa') }}" class="white-button w-full !px-8">🔓 {{ t('remove_2fa') }}</a>
+        {% else %}
+          <p class="flex items-center space-x-1">
+            {{ svg_icon('info_circle', class='stroke-warning inline flex-none w-5 h-5') }}
+            <span>
+              {{ t('2fa_is_not_configured') }}
+            </span>
+          </p>
+          <a href="/mfa_setup/new" data-turbo-frame="modal" aria-label="{{ t('setup_2fa') }}" class="base-button w-full !px-8">🔒 {{ t('set_up_2fa') }}</a>
+        {% endif %}
+      </div>
+    {% endif %}
+  </div>
+  <div class="w-0 lg:w-52"></div>
+</div>
+{% endblock %}

@@ -60,6 +60,7 @@ pub fn job_registry() -> loco_jobs::Registry<JobContext> {
         .register::<search::ReindexSearchEntry>()
         .register::<mail::SendInvitation>()
         .register::<mail::SendDeclined>()
+        .register::<settings::users::SendInvitationEmail>()
         .register::<signing::email_2fa::SendSubmitterVerificationEmail>()
         .register::<signing::email_2fa::SendTemplateVerificationEmail>()
         .register::<signing::emails::SendCompleted>()

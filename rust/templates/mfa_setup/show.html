@@ -1,0 +1,10 @@
+{#- Port of app/views/mfa_setup/show.html.erb. Locals: see mfa_setup/_form. -#}
+{% extends "layouts/application.html" %}
+{% block content %}
+<div class="max-w-lg mx-auto px-2">
+  <h1 class="text-4xl font-bold text-center mt-8">
+    {{ t('setup_2fa') }}
+  </h1>
+  {% include "mfa_setup/_form.html" %}
+</div>
+{% endblock %}

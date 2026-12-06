@@ -144,43 +144,56 @@ impl FromRequestParts<AppState> for RequireAuth {
             return Ok(Self(auth));
         }
 
-        if !users::any_exist(&state.db)
-            .await
-            .map_err(|e| AppError::from(e).into_response())?
-        {
-            return Err(crate::request::found("/setup"));
-        }
-
-        Err(unauthenticated(state, &session, parts))
+        Err(
+            reject(state, &session, &parts.method, &parts.uri, &parts.headers)
+                .await
+                .unwrap_or_else(IntoResponse::into_response),
+        )
     }
+}
+
+/// What `RequireAuth` answers without a signed-in user: the setup page when there are
+/// no users (`maybe_redirect_to_setup`), else Devise's failure app.
+pub(crate) async fn reject(
+    state: &AppState,
+    session: &Session,
+    method: &Method,
+    uri: &axum::http::Uri,
+    headers: &HeaderMap,
+) -> Result<Response, AppError> {
+    if !users::any_exist(&state.db).await? {
+        return Ok(crate::request::found("/setup"));
+    }
+    Ok(unauthenticated(state, session, method, uri, headers))
 }
 
 /// Devise's failure app for an unauthenticated request: 401 JSON for JSON requests,
 /// otherwise remember the page (GET, non-XHR) and redirect to sign-in.
-fn unauthenticated(state: &AppState, session: &Session, parts: &Parts) -> Response {
+fn unauthenticated(
+    state: &AppState,
+    session: &Session,
+    method: &Method,
+    uri: &axum::http::Uri,
+    headers: &HeaderMap,
+) -> Response {
     let locale = crate::locale::DEFAULT_LOCALE;
     let message = state.views.t(locale, "devise.failure.unauthenticated", &[]);
 
-    if wants_json(&parts.headers) {
+    if wants_json(headers) {
         return (StatusCode::UNAUTHORIZED, Json(json!({ "error": message }))).into_response();
     }
 
-    let xhr = parts
-        .headers
+    let xhr = headers
         .get("x-requested-with")
         .is_some_and(|v| v.as_bytes().eq_ignore_ascii_case(b"XMLHttpRequest"));
-    if parts.method == Method::GET && !xhr {
-        let path = parts
-            .uri
-            .path_and_query()
-            .map_or("/", |p| p.as_str())
-            .to_owned();
+    if method == Method::GET && !xhr {
+        let path = uri.path_and_query().map_or("/", |p| p.as_str()).to_owned();
         session.set_return_to(path);
     }
 
     session.flash_alert(message);
     // Devise redirects to `new_user_session_url`, an absolute URL.
-    let origin = crate::signing::actions::request_origin(state, &parts.headers);
+    let origin = crate::signing::actions::request_origin(state, headers);
     crate::request::found(&format!("{origin}/sign_in"))
 }
 

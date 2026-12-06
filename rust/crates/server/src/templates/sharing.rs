@@ -276,6 +276,23 @@ async fn testing_account_id(state: &AppState, account_id: i64) -> Result<i64, Ap
     if let Some(id) = users::testing_admin_account_id(&state.db, account_id).await? {
         return Ok(id);
     }
+    Ok(create_testing_user(state, account_id).await?.0)
+}
+
+/// `Accounts.find_or_create_testing_user(account)`: the uuid of the testing user.
+pub(crate) async fn testing_user_uuid(
+    state: &AppState,
+    account_id: i64,
+) -> Result<String, AppError> {
+    if let Some(uuid) = users::testing_admin_uuid(&state.db, account_id).await? {
+        return Ok(uuid);
+    }
+    Ok(create_testing_user(state, account_id).await?.1)
+}
+
+/// Creates the testing account (a copy of the account) with its admin user. Returns the
+/// account's id and the user's uuid.
+async fn create_testing_user(state: &AppState, account_id: i64) -> Result<(i64, String), AppError> {
     let Some(original_email) = users::first_user_email(&state.db, account_id).await? else {
         return Err(AppError::Internal(anyhow::anyhow!(
             "undefined method 'email' for nil"
@@ -285,7 +302,7 @@ async fn testing_account_id(state: &AppState, account_id: i64) -> Result<i64, Ap
     let password = crate::routes::hash_password(hex::encode(rand::random::<[u8; 16]>())).await?;
     let mut tx = state.db.begin().await?;
     let id = users::insert_testing_account(&mut tx, account_id).await?;
-    users::insert(
+    let user = users::insert(
         &mut *tx,
         users::NewUser {
             account_id: id,
@@ -297,7 +314,7 @@ async fn testing_account_id(state: &AppState, account_id: i64) -> Result<i64, Ap
     )
     .await?;
     tx.commit().await?;
-    Ok(id)
+    Ok((id, user.uuid))
 }
 
 /// `POST /template_sharings_testing`: shares the template with the test-mode account

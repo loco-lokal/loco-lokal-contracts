@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "UPDATE users SET\n            failed_attempts = failed_attempts + 1,\n            locked_at = CASE\n                WHEN locked_at IS NULL AND failed_attempts + 1 >= $2 THEN now() AT TIME ZONE 'UTC'\n                ELSE locked_at\n            END,\n            updated_at = now() AT TIME ZONE 'UTC'\n         WHERE id = $1\n         RETURNING failed_attempts, locked_at",
+  "query": "UPDATE users SET\n            failed_attempts = failed_attempts + 1,\n            locked_at = CASE\n                WHEN locked_at IS NULL AND failed_attempts + 1 >= $2 THEN now() AT TIME ZONE 'UTC'\n                ELSE locked_at\n            END,\n            updated_at = CASE\n                WHEN locked_at IS NULL AND failed_attempts + 1 >= $2 THEN now() AT TIME ZONE 'UTC'\n                ELSE updated_at\n            END\n         WHERE id = $1\n         RETURNING failed_attempts, locked_at",
   "describe": {
     "columns": [
       {
@@ -37,5 +37,5 @@
       true
     ]
   },
-  "hash": "231d3ecf7fac7c80724a3260bf4da9fa875451325023c0c0f5743d67d71dee5e"
+  "hash": "61f3ed790611adf34f979612d6572b9f4437dd0bb4a52f4c42ad1056ff1edd7c"
 }

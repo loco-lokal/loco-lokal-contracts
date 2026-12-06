@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE users SET otp_required_for_login = $2,\n                          otp_secret = CASE WHEN $2 THEN otp_secret ELSE NULL END,\n                          updated_at = now() AT TIME ZONE 'UTC'\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bdab9b083b209ee5d4e5bc114414dcefc1b20b121b02065d9cf3272be868f5bd"
+}
