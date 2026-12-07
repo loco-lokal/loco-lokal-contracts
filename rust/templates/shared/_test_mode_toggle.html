@@ -1,0 +1,12 @@
+{#- Port of app/views/shared/_test_mode_toggle.html.erb outside multitenant mode, where
+    `can?(:manage, EncryptedConfig)` always holds. -#}
+  <form class="flex" action="/testing_account" accept-charset="UTF-8" method="post">{% if testing_account %}<input type="hidden" name="_method" value="delete" />{% endif %}<input type="hidden" name="authenticity_token" value="{{ csrf_token }}" />
+    <label class="flex items-center justify-between" for="testing_toggle">
+      <span class="mr-2 text-lg">
+        {{ t('test_mode') }}
+      </span>
+      <submit-form data-on="change" class="flex">
+        <input name="testing_toggle" type="hidden" value="0" /><input class="toggle" type="checkbox" value="1" {% if testing_account %}checked="checked" {% endif %}name="testing_toggle" id="testing_toggle" />
+      </submit-form>
+    </label>
+</form>

@@ -165,7 +165,7 @@ pub async fn show(
     };
     let field = |name: &str| key.get(name).and_then(Value::as_str).unwrap_or_default();
     let service_name = match field("service_name") {
-        "" => state.storage.default_service().to_owned(),
+        "" => state.storage.default_service(),
         name => name.to_owned(),
     };
     let data = match state

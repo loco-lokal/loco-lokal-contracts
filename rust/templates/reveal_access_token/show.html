@@ -1,0 +1,21 @@
+{#- Port of app/views/reveal_access_token/show.html.erb outside the Hotwire Native apps.
+    Locals: `error_message`. -#}
+{% extends layout %}
+{% import "shared/_turbo_modal.html" as modal %}
+{% block content %}
+{% call modal.turbo_modal(t('reveal_api_key')) %}
+  <native-event data-on="submit" data-name="native:turbo-stream" class="block">
+    <form enctype="multipart/form-data" data-turbo-frame="_top" action="/settings/reveal_access_token" accept-charset="UTF-8" method="post"><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" />
+      <div class="form-control">
+        <label class="label" for="password">{{ t('enter_your_password_to_reveal_the_api_key') }}</label>
+        <input type="password" name="password" id="password" class="base-input" autocomplete="current-password" required="required" autofocus="autofocus" placeholder="{{ t('password') }}" />
+        {% if error_message %}
+          <span class="label-text-alt text-red-400 mt-1">{{ error_message }}</span>
+        {% endif %}
+      </div>
+      <div class="form-control mt-4">
+        <input type="submit" name="commit" value="{{ t('submit') }}" class="base-button" data-disable-with="{{ t('submit') }}" />
+      </div>
+</form>  </native-event>
+{% endcall %}
+{% endblock %}

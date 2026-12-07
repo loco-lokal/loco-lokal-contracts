@@ -8,13 +8,16 @@
 //! placeholders.
 
 pub mod account;
+pub mod api_tokens;
 pub mod configs;
 pub mod esign;
+pub mod integrations;
 pub mod notifications;
 pub mod personalization;
 pub mod profile;
 pub mod signatures;
 pub mod users;
+pub mod webhooks;
 
 use axum::{
     Router,
@@ -132,6 +135,66 @@ pub fn router() -> Router<AppState> {
         )
         .route("/settings/sso", get(profile::sso))
         .route("/settings/sms", get(profile::sms))
+        .route(
+            "/settings/api",
+            get(api_tokens::index).post(api_tokens::create),
+        )
+        .route(
+            "/settings/reveal_access_token",
+            get(api_tokens::reveal_show).post(api_tokens::reveal_create),
+        )
+        .route("/testing_api_settings", get(api_tokens::testing))
+        .route(
+            "/settings/webhooks",
+            get(webhooks::index).post(webhooks::create),
+        )
+        .route("/settings/webhooks/new", get(webhooks::new))
+        .route(
+            "/settings/webhooks/{id}",
+            get(webhooks::show)
+                .put(webhooks::update)
+                .patch(webhooks::update)
+                .delete(webhooks::destroy),
+        )
+        .route("/settings/webhooks/{id}/resend", post(webhooks::resend))
+        .route(
+            "/settings/webhooks/{webhook_id}/events/{uuid}",
+            get(webhooks::event_show),
+        )
+        .route(
+            "/settings/webhooks/{webhook_id}/events/{uuid}/resend",
+            post(webhooks::event_resend),
+        )
+        .route(
+            "/settings/webhooks/{webhook_id}/events/{uuid}/refresh",
+            post(webhooks::event_refresh),
+        )
+        .route(
+            "/webhook_secret/{id}",
+            get(webhooks::secret_show)
+                .put(webhooks::secret_update)
+                .patch(webhooks::secret_update),
+        )
+        .route("/webhook_hmac/{id}", get(webhooks::hmac_show))
+        .route(
+            "/webhook_preferences/{id}",
+            axum::routing::put(webhooks::preferences_update).patch(webhooks::preferences_update),
+        )
+        .route(
+            "/settings/email",
+            get(integrations::email_index).post(integrations::email_create),
+        )
+        .route("/settings/email/{id}", delete(integrations::email_destroy))
+        .route(
+            "/settings/storage",
+            get(integrations::storage_index).post(integrations::storage_create),
+        )
+        .route(
+            "/settings/search_entries_reindex",
+            post(integrations::reindex),
+        )
+        .route("/timestamp_server", post(integrations::timestamp_create))
+        .route("/verify_pdf_signature", post(integrations::verify))
 }
 
 fn env_present(key: &str) -> bool {

@@ -297,3 +297,18 @@ pub async fn touch_user(db: impl PgExecutor<'_>, id: i64) -> Result<(), DbError>
     .await?;
     Ok(())
 }
+
+/// Removes an `encrypted_configs` row.
+pub async fn delete_encrypted_config(db: impl PgExecutor<'_>, id: i64) -> Result<(), DbError> {
+    sqlx::query!("DELETE FROM encrypted_configs WHERE id = $1", id)
+        .execute(db)
+        .await?;
+    Ok(())
+}
+
+/// `Account.minimum(:id)`.
+pub async fn first_account_id(db: impl PgExecutor<'_>) -> Result<Option<i64>, DbError> {
+    Ok(sqlx::query_scalar!("SELECT min(id) FROM accounts")
+        .fetch_one(db)
+        .await?)
+}

@@ -1,0 +1,16 @@
+{#- `f.collection_check_boxes(:events, events, :to_s, :to_s, include_hidden: false)` in two
+    groups. Locals: `events` (`name`, `form`), `webhook`, `grid`. -#}
+            {% for group in [events | selectattr('form') | list, events | rejectattr('form') | list] %}
+                <div class="{{ grid }}">
+                  {% for event in group %}{% set id = 'webhook_url_events_' ~ (event.name | replace('.', '_')) %}
+                    <div class="flex">
+                      <label class="flex items-center space-x-2">
+                        <input class="base-checkbox" type="checkbox" value="{{ event.name }}" {% if event.name in webhook.events %}checked="checked" {% endif %}name="webhook_url[events][]" id="{{ id }}" />
+                        <span>
+                          <label for="{{ id }}">{{ event.name }}</label>
+                        </span>
+                      </label>
+                    </div>
+                  {% endfor %}
+                </div>
+            {% endfor %}

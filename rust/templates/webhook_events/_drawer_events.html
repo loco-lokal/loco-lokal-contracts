@@ -1,0 +1,61 @@
+{#- Port of app/views/webhook_events/_drawer_events.html.erb. Locals: `drawer` (`id`,
+    `status`, `next_attempt`, `attempts`, `created`, `resend_url`, `button_uuid`). -#}
+{% import "shared/_button_title.html" as buttons -%}
+<div id="drawer_events_webhook_event_{{ drawer.id }}">
+  <ol class="relative border-s border-base-300 space-y-6 ml-3">
+    {% if drawer.next_attempt %}
+        <li class="ml-7">
+          <span class="btn btn-outline btn-xs btn-circle pointer-events-none absolute justify-center text-base-content/60 bg-base-100" style="left: -12px;">
+            {{ svg_icon('clock', class='w-4 h-4 shrink-0') }}
+          </span>
+          <p class="leading-none text-base-content/90 pt-1">
+            {{ drawer.next_attempt }}
+          </p>
+        </li>
+    {% endif %}
+    {% if drawer.attempts %}
+      {% for attempt in drawer.attempts %}
+        <li class="ml-7">
+          <span class="btn btn-outline btn-xs btn-circle pointer-events-none absolute justify-center {% if attempt.success %}btn-success bg-lime-50{% else %}btn-error bg-red-50{% endif %}" style="left: -12px;">
+            {{ svg_icon('check' if attempt.success else 'x', class='w-4 h-4 shrink-0') }}
+          </span>
+          <p class="leading-none text-sm text-base-content/60 pt-1">
+            {{ attempt.time }}
+          </p>
+          <div class="mt-2">
+            <p class="text-sm font-bold text-base-content/80">
+              <span>{{ attempt.reason }}</span>
+              {% if attempt.status_code > 0 %}
+                <span>({{ attempt.status_code }})</span>
+              {% endif %}
+            </p>
+            {% if not attempt.success %}
+              <p class="text-sm text-base-content/80 mt-1">
+                {{ attempt.body }}
+              </p>
+            {% endif %}
+          </div>
+        </li>
+      {% endfor %}
+    {% else %}
+      <li class="ml-7">
+        <span class="btn btn-outline btn-xs btn-circle pointer-events-none absolute justify-center btn-info bg-blue-50" style="left: -12px;">
+          {{ svg_icon('clock', class='w-4 h-4 shrink-0') }}
+        </span>
+        <p class="leading-none text-base-content/60 pt-1">
+          {{ drawer.created }}
+        </p>
+      </li>
+    {% endif %}
+  </ol>
+  {% if drawer.status != 'pending' %}
+    <div class="absolute right-4 top-3">
+      <native-event data-on="submit" data-name="native:turbo-stream" data-dismiss="false">
+        <toggle-classes data-classes="btn-disabled">
+          <form id="{{ drawer.button_uuid }}" class="button_to" method="post" action="{{ drawer.resend_url }}"><button class="btn btn-neutral btn-sm text-white" type="submit">{{ buttons.button_title(title=t('resend'), disabled_with=t('awaiting'), icon=svg_icon('rotate', class='w-4 h-4'), icon_disabled=svg_icon('loader', class='w-4 h-4 animate-spin')) }}
+</button><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" /><input type="hidden" name="button_id" value="{{ drawer.button_uuid }}" /></form>
+        </toggle-classes>
+      </native-event>
+    </div>
+  {% endif %}
+</div>

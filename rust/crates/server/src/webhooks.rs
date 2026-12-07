@@ -110,11 +110,7 @@ impl SendWebhook {
     }
 
     fn record_type(&self) -> &'static str {
-        match self.event_type.split('.').next() {
-            Some("form") => "Submitter",
-            Some("template") => "Template",
-            _ => "Submission",
-        }
+        record_type_of(&self.event_type)
     }
 }
 
@@ -132,7 +128,7 @@ impl Job for SendWebhook {
         if !webhook_url.subscribes_to(&self.event_type) {
             return Ok(());
         }
-        let Some(data) = payload(&state, &self)
+        let Some(data) = payload(&state, &self.event_type, self.record_id)
             .await
             .map_err(AppError::into_anyhow)?
         else {
@@ -160,14 +156,28 @@ impl Job for SendWebhook {
     }
 }
 
+/// The record type of an event type's records.
+#[must_use]
+pub fn record_type_of(event_type: &str) -> &'static str {
+    match event_type.split('.').next() {
+        Some("form") => "Submitter",
+        Some("template") => "Template",
+        _ => "Submission",
+    }
+}
+
 /// The event's `data`, or `None` when the record is gone.
-async fn payload(state: &AppState, job: &SendWebhook) -> Result<Option<Value>, AppError> {
+pub(crate) async fn payload(
+    state: &AppState,
+    event_type: &str,
+    record_id: i64,
+) -> Result<Option<Value>, AppError> {
     // `*.archived` events carry `record.as_json(only: %i[id archived_at])`.
-    let archived = job.event_type.ends_with(".archived");
+    let archived = event_type.ends_with(".archived");
     let archived_json = |id: i64, at: Option<chrono::NaiveDateTime>| json!({ "id": id, "archived_at": at.map(serialize::time) });
-    match job.record_type() {
+    match record_type_of(event_type) {
         "Template" => {
-            let Some(template) = templates::find(&state.db, job.record_id).await? else {
+            let Some(template) = templates::find(&state.db, record_id).await? else {
                 return Ok(None);
             };
             if archived {
@@ -178,8 +188,7 @@ async fn payload(state: &AppState, job: &SendWebhook) -> Result<Option<Value>, A
             Ok(Some(serialize::template_json(&urls, &data, &template)))
         }
         "Submitter" => {
-            let Some(submitter) = submissions::find_submitter(&state.db, job.record_id).await?
-            else {
+            let Some(submitter) = submissions::find_submitter(&state.db, record_id).await? else {
                 return Ok(None);
             };
             let Some(submission) = submissions::find(&state.db, submitter.submission_id).await?
@@ -205,7 +214,7 @@ async fn payload(state: &AppState, job: &SendWebhook) -> Result<Option<Value>, A
             )))
         }
         _ => {
-            let Some(submission) = submissions::find(&state.db, job.record_id).await? else {
+            let Some(submission) = submissions::find(&state.db, record_id).await? else {
                 return Ok(None);
             };
             if archived {
@@ -326,6 +335,83 @@ async fn deliver(
                 .await?;
             Ok(None)
         }
+    }
+}
+
+/// `SendTestWebhookRequestJob` (`retry: 0`): a `form.completed` request with the
+/// submitter's data, signed, with the webhook's extra headers; no event is recorded.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct SendTestWebhook {
+    pub submitter_id: i64,
+    pub event_uuid: String,
+    pub webhook_url_id: i64,
+}
+
+impl Job for SendTestWebhook {
+    const KIND: &'static str = "send_test_webhook";
+    const MAX_ATTEMPTS: i32 = 1;
+
+    type Context = AppState;
+
+    async fn run(self, state: AppState) -> anyhow::Result<()> {
+        if submissions::find_submitter(&state.db, self.submitter_id)
+            .await?
+            .is_none()
+        {
+            return Ok(());
+        }
+        let Some(webhook_url) = webhooks::find_url(&state.db, self.webhook_url_id).await? else {
+            return Ok(());
+        };
+        let Some(data) = payload(&state, "form.completed", self.submitter_id)
+            .await
+            .map_err(AppError::into_anyhow)?
+        else {
+            return Ok(());
+        };
+        let encryptor = &state.secrets.encryptor;
+        let url = encryptor.decrypt(&webhook_url.url)?;
+        let hmac_secret = encryptor.decrypt(&webhook_url.hmac_secret)?;
+        let extra_headers: serde_json::Map<String, Value> = encryptor
+            .decrypt(&webhook_url.secret)
+            .ok()
+            .and_then(|s| serde_json::from_str(&s).ok())
+            .unwrap_or_default();
+        // `{...}.to_json`, with `Time.current.iso8601`.
+        let body = crate::api::rails_json(&json!({
+            "event_type": "form.completed",
+            "timestamp": Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string(),
+            "data": data,
+        }));
+        // A Faraday headers hash: later keys replace earlier ones, case-insensitively.
+        let mut headers = reqwest::header::HeaderMap::new();
+        let mut set = |name: &str, value: &str| -> anyhow::Result<()> {
+            headers.insert(
+                reqwest::header::HeaderName::from_bytes(name.as_bytes())?,
+                reqwest::header::HeaderValue::from_str(value)?,
+            );
+            Ok(())
+        };
+        set("content-type", "application/json")?;
+        set("user-agent", USER_AGENT)?;
+        set(
+            "x-docuseal-signature",
+            &sign(&hmac_secret, &body, Utc::now().timestamp()),
+        )?;
+        for (name, value) in &extra_headers {
+            if let Some(value) = serialize_header(value) {
+                set(name, &value)?;
+            }
+        }
+        state
+            .http
+            .post(&url)
+            .timeout(std::time::Duration::from_secs(60))
+            .headers(headers)
+            .body(body)
+            .send()
+            .await?;
+        Ok(())
     }
 }
 

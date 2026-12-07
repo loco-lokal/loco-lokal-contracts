@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE webhook_events SET status = $2, updated_at = (now() AT TIME ZONE 'utc')\n         WHERE id = $1 AND status <> $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e39bb7debcb4efe5d543cea0f347bf07ff8f0b479891c6e925810288dc026e81"
+}

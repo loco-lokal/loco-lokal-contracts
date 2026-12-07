@@ -8,7 +8,10 @@
 pub mod config;
 mod records;
 
-use std::{collections::HashMap, sync::Arc};
+use std::{
+    collections::HashMap,
+    sync::{Arc, RwLock},
+};
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use bytes::Bytes;
@@ -47,10 +50,24 @@ impl StorageError {
     }
 }
 
+/// The configured services. [`Storage::replace`] swaps them when the stored settings
+/// change (`LoadActiveStorageConfigs.reload`).
 #[derive(Clone)]
 pub struct Storage {
+    current: Arc<RwLock<Arc<Services>>>,
+}
+
+struct Services {
     default_service: String,
-    services: Arc<HashMap<String, Service>>,
+    services: HashMap<String, Service>,
+}
+
+impl Services {
+    fn service(&self, name: &str) -> Result<&Service, StorageError> {
+        self.services
+            .get(name)
+            .ok_or_else(|| StorageError::UnknownService(name.to_owned()))
+    }
 }
 
 #[derive(Clone)]
@@ -61,6 +78,24 @@ struct Service {
 
 impl Storage {
     pub fn new(config: &StorageConfig) -> Result<Self, StorageError> {
+        Ok(Self {
+            current: Arc::new(RwLock::new(Arc::new(Self::build(config)?))),
+        })
+    }
+
+    /// Replaces the services with those of `config`. Files of blobs on services that are
+    /// no longer configured become unreadable, as in Rails.
+    pub fn replace(&self, config: &StorageConfig) -> Result<(), StorageError> {
+        let services = Arc::new(Self::build(config)?);
+        *self.current.write().expect("storage lock") = services;
+        Ok(())
+    }
+
+    fn current(&self) -> Arc<Services> {
+        self.current.read().expect("storage lock").clone()
+    }
+
+    fn build(config: &StorageConfig) -> Result<Services, StorageError> {
         let mut services = HashMap::new();
 
         for (name, service) in &config.services {
@@ -144,15 +179,15 @@ impl Storage {
             return Err(StorageError::UnknownService(config.default_service.clone()));
         }
 
-        Ok(Self {
+        Ok(Services {
             default_service: config.default_service.clone(),
-            services: Arc::new(services),
+            services,
         })
     }
 
     #[must_use]
-    pub fn default_service(&self) -> &str {
-        &self.default_service
+    pub fn default_service(&self) -> String {
+        self.current().default_service.clone()
     }
 
     /// Uploads bytes to the default service and records the blob, marked `identified`
@@ -181,8 +216,9 @@ impl Storage {
     ) -> Result<Blob, StorageError> {
         let key = generate_key();
         let checksum = checksum(&data);
+        let service_name = self.default_service();
 
-        self.put(&self.default_service, &key, data.clone()).await?;
+        self.put(&service_name, &key, data.clone()).await?;
 
         let blob = Blob::insert(
             db,
@@ -191,7 +227,7 @@ impl Storage {
                 filename,
                 content_type,
                 metadata: &metadata,
-                service_name: &self.default_service,
+                service_name: &service_name,
                 byte_size: i64::try_from(data.len()).unwrap_or(i64::MAX),
                 checksum: &checksum,
             },
@@ -202,14 +238,15 @@ impl Storage {
             Ok(blob) => Ok(blob),
             Err(err) => {
                 // Don't leave an orphaned file behind.
-                let _ = self.delete_key(&self.default_service, &key).await;
+                let _ = self.delete_key(&service_name, &key).await;
                 Err(err.into())
             }
         }
     }
 
     pub async fn download(&self, blob: &Blob) -> Result<Bytes, StorageError> {
-        let service = self.service(&blob.service_name)?;
+        let current = self.current();
+        let service = current.service(&blob.service_name)?;
         let data = service
             .store
             .get(&object_path(service, &blob.key))
@@ -230,7 +267,8 @@ impl Storage {
 
     /// The file at `key` of a service, without a checksum check (the disk controller).
     pub async fn download_key(&self, service_name: &str, key: &str) -> Result<Bytes, StorageError> {
-        let service = self.service(service_name)?;
+        let current = self.current();
+        let service = current.service(service_name)?;
         Ok(service
             .store
             .get(&object_path(service, key))
@@ -242,7 +280,8 @@ impl Storage {
     /// Whether a service stores files on local disk (`ActiveStorage::Service::DiskService`).
     #[must_use]
     pub fn is_disk(&self, service_name: &str) -> bool {
-        self.services
+        self.current()
+            .services
             .get(service_name)
             .is_some_and(|s| s.sharded_disk_layout)
     }
@@ -253,7 +292,8 @@ impl Storage {
     }
 
     async fn put(&self, service_name: &str, key: &str, data: Bytes) -> Result<(), StorageError> {
-        let service = self.service(service_name)?;
+        let current = self.current();
+        let service = current.service(service_name)?;
         service
             .store
             .put(&object_path(service, key), PutPayload::from_bytes(data))
@@ -262,17 +302,12 @@ impl Storage {
     }
 
     async fn delete_key(&self, service_name: &str, key: &str) -> Result<(), StorageError> {
-        let service = self.service(service_name)?;
+        let current = self.current();
+        let service = current.service(service_name)?;
         match service.store.delete(&object_path(service, key)).await {
             Ok(()) | Err(object_store::Error::NotFound { .. }) => Ok(()),
             Err(err) => Err(err.into()),
         }
-    }
-
-    fn service(&self, name: &str) -> Result<&Service, StorageError> {
-        self.services
-            .get(name)
-            .ok_or_else(|| StorageError::UnknownService(name.to_owned()))
     }
 }
 

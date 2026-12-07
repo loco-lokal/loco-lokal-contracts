@@ -1,0 +1,23 @@
+{#- Port of app/views/webhook_settings/new.html.erb outside the Hotwire Native apps. Locals:
+    `webhook`, `events`. -#}
+{% extends layout %}
+{% import "shared/_turbo_modal.html" as modal %}
+{% import "shared/_button_title.html" as buttons %}
+{% block content %}
+{% call modal.turbo_modal(t('new_webhook')) %}
+  <form data-turbo-frame="_top" class="space-y-4" id="new_webhook_url" action="/settings/webhooks" accept-charset="UTF-8" method="post"><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" />
+    <div class="space-y-4">
+      <div class="form-control">
+        <label class="label" for="webhook_url_url">Webhook URL</label>
+        <input class="base-input" placeholder="https://example.com/hook" required="required" type="url" name="webhook_url[url]" id="webhook_url_url" />
+      </div>
+      <div class="space-y-4">
+        {% with grid='grid grid-cols-1 md:grid-cols-2 gap-y-2' %}{% include "webhook_settings/_event_checkboxes.html" %}{% endwith %}
+      </div>
+    </div>
+    <div class="form-control pt-2">
+      <button name="button" type="submit" class="base-button">{{ buttons.button_title(title=t('save'), disabled_with=t('saving')) }}
+</button>
+    </div>
+</form>{% endcall %}
+{% endblock %}

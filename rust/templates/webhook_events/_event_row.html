@@ -1,0 +1,33 @@
+{#- Port of app/views/webhook_events/_event_row.html.erb. Locals: `webhook_event`. -#}
+{% import "shared/_button_title.html" as buttons -%}
+<div id="webhook_event_{{ webhook_event.id }}" class="group relative hover:cursor-pointer hover:bg-base-200">
+  <a href="{{ webhook_event.url }}" data-turbo-frame="drawer" class="top-0 bottom-0 left-0 right-0 absolute"></a>
+  <div class="min-h-12 flex flex-col md:flex-row md:items-center md:justify-between gap-2 px-3 py-2">
+    <div class="flex items-center gap-4">
+      {% if webhook_event.status == 'success' %}
+        <div class="btn btn-outline btn-xs btn-success bg-lime-50 gap-1">
+          {{ svg_icon('check', class='w-4 h-4 shrink-0 stroke-2') }}
+          {{ webhook_event.status_code if webhook_event.status_code is not none else '' }}
+        </div>
+      {% elif webhook_event.status == 'pending' %}
+        <div class="btn btn-outline btn-xs btn-info bg-blue-50 gap-1">
+          {{ svg_icon('clock', class='w-4 h-4 shrink-0 stroke-2') }}
+          {{ webhook_event.status_code if webhook_event.status_code is not none else '' }}
+        </div>
+      {% elif webhook_event.status == 'error' %}
+        <div class="btn btn-outline btn-xs btn-error bg-red-50 gap-1">
+          {{ svg_icon('x', class='w-4 h-4 shrink-0') }}
+          {{ webhook_event.status_code if webhook_event.status_code is not none else '' }}
+        </div>
+      {% endif %}
+      <div>{{ webhook_event.event_type }}</div>
+    </div>
+    <div class="flex items-center gap-3">
+      <toggle-classes data-classes="btn-disabled hidden">
+        <form id="{{ webhook_event.button_uuid }}" class="button_to" method="post" action="{{ webhook_event.resend_url }}"><button class="btn btn-neutral btn-xs h-2 text-white relative z-[1] hidden md:group-hover:inline-block" data-turbo-frame="drawer" type="submit">{{ buttons.button_title(title=t('resend'), disabled_with=t('awaiting'), icon=svg_icon('rotate', class='w-4 h-4'), icon_disabled=svg_icon('loader', class='w-4 h-4 animate-spin')) }}
+</button><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" /><input type="hidden" name="button_id" value="{{ webhook_event.button_uuid }}" /></form>
+      </toggle-classes>
+      <span>{{ webhook_event.time }}</span>
+    </div>
+  </div>
+</div>

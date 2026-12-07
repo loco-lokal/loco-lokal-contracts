@@ -1,0 +1,35 @@
+{#- Port of app/views/testing_api_settings/index.html.erb outside the Hotwire Native apps.
+    Locals: `token`, `webhook` (`id`, `url`). -#}
+{% extends layout %}
+{% import "shared/_turbo_modal.html" as modal %}
+{% import "shared/_button_title.html" as buttons %}
+{% block content %}
+{% call modal.turbo_modal(t('test_mode')) %}
+  <div>
+    <label class="text-sm font-semibold" for="api_key">
+      X-Auth-Token
+    </label>
+    <div class="flex gap-2 mb-4 mt-2">
+      <input id="api_key" type="text" value="{{ token }}" class="base-input w-full" autocomplete="off" readonly>
+      {% with text=token, class='base-button', icon='copy', icon_class='w-6 h-6 text-white', copy_title=t('copy'), copied_title=t('copied') %}{% include "shared/_clipboard_copy.html" %}{% endwith %}
+    </div>
+  </div>
+  {% if not webhook.id %}
+    <form data-turbo-frame="_top" class="new_webhook_url" id="new_webhook_url" autocomplete="off" action="/settings/webhooks" accept-charset="UTF-8" method="post"><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" />
+      <label class="text-sm font-semibold" for="webhook_url_url">Webhook URL</label>
+      <div class="space-y-2 md:flex-nowrap mt-2">
+        <input class="base-input w-full" placeholder="https://example.com/hook" type="url" name="webhook_url[url]" id="webhook_url_url" />
+        <button name="button" type="submit" class="base-button w-full">{{ buttons.button_title(title=t('save'), disabled_with=t('saving')) }}
+</button>
+      </div>
+</form>  {% else %}
+    <form data-turbo-frame="_top" class="edit_webhook_url" id="edit_webhook_url_{{ webhook.id }}" autocomplete="off" action="/settings/webhooks/{{ webhook.id }}" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="put" /><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" />
+      <label class="text-sm font-semibold" for="webhook_url_url">Webhook URL</label>
+      <div class="space-y-2 md:flex-nowrap mt-2">
+        <input class="base-input w-full" placeholder="https://example.com/hook" required="required" type="url" value="{{ webhook.url }}" name="webhook_url[url]" id="webhook_url_url" />
+        <button name="button" type="submit" class="base-button w-full">{{ buttons.button_title(title=t('save'), disabled_with=t('saving')) }}
+</button>
+      </div>
+</form>  {% endif %}
+{% endcall %}
+{% endblock %}

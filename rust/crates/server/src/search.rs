@@ -35,3 +35,18 @@ pub async fn reindex_later(state: &AppState, record_type: &str, ids: &[i64]) {
         }
     }
 }
+
+/// `ReindexAllSearchEntriesJob`: `SearchEntries.reindex_all`.
+#[derive(Clone, Debug, Default, Serialize, Deserialize)]
+pub struct ReindexAllSearchEntries {}
+
+impl Job for ReindexAllSearchEntries {
+    const KIND: &'static str = "reindex_all_search_entries";
+
+    type Context = AppState;
+
+    async fn run(self, state: AppState) -> anyhow::Result<()> {
+        loco_db::search::reindex_all(&state.db).await?;
+        Ok(())
+    }
+}

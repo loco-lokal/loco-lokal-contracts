@@ -167,7 +167,7 @@ async fn loads_rails_encrypted_smtp_settings(db: PgPool) {
     assert_eq!(settings.password.as_deref(), Some("smtp-secret"));
     assert_eq!(
         from,
-        &loco_mailer::SenderOverride::Fixed("\"Loco Lokal\" <contracts@example.test>".into())
+        loco_mailer::SenderOverride::Fixed("\"Loco Lokal\" <contracts@example.test>".into())
     );
 }
 
