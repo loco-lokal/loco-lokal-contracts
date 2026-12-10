@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT s.id FROM submissions s LEFT JOIN templates t ON t.id = s.template_id\n         WHERE s.account_id = $1 AND s.archived_at IS NULL\n           AND (EXISTS (SELECT 1 FROM submitters r WHERE r.submission_id = s.id\n                          AND (LOWER(r.email) ILIKE $2 OR r.phone ILIKE $2\n                               OR LOWER(r.name) ILIKE $2))\n                OR LOWER(t.name) ILIKE $2)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "submissions",
+            "name": "id"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "14c716508304d329bb159ead19bd8a0b61e83896f08ea087c27fb671d6123d5a"
+}

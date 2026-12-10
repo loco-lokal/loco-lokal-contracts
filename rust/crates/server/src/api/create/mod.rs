@@ -1785,6 +1785,48 @@ async fn create_submissions(
     render_created(state, auth, uri, &params, &saved).await
 }
 
+/// `Submissions.create_from_submitters` as `Mcp::SendDocumentsController` calls it (source
+/// `mcp`, `send_email` on, no other parameters), then the `submission.created` webhooks,
+/// the invitations and the reindex. Returns the new submissions' ids, or the
+/// `CreateFromSubmitters::BaseError` message.
+pub(crate) async fn create_for_mcp(
+    state: &AppState,
+    auth: &Auth,
+    template: &Template,
+    submitters: Vec<Value>,
+    submitters_order: &str,
+) -> Result<Result<Vec<i64>, String>, AppError> {
+    let params = json!({ "send_email": true, "submitters": submitters.clone() });
+    let mut attrs = Map::new();
+    attrs.insert("submitters".into(), Value::Array(submitters));
+    let drafts = match build_from_submitters(
+        state,
+        auth,
+        template,
+        &params,
+        vec![attrs],
+        submitters_order,
+    )
+    .await?
+    {
+        Ok(drafts) => drafts,
+        Err(Invalid(message)) => return Ok(Err(message)),
+    };
+    let saved = save(state, auth, template, drafts, "mcp", submitters_order).await?;
+    let records: Vec<EventRecord> = saved
+        .iter()
+        .map(|(s, _)| EventRecord {
+            id: s.id,
+            account_id: s.account_id,
+        })
+        .collect();
+    webhooks::enqueue(state, "submission.created", &records).await;
+    send_submission_requests(state, &saved).await;
+    let ids: Vec<i64> = saved.iter().map(|(s, _)| s.id).collect();
+    crate::search::reindex_later(state, "Submission", &ids).await;
+    Ok(Ok(ids))
+}
+
 /// For the recipients created completed: `Submitters::SubmitValues.maybe_invite_via_field`
 /// and the `api_complete_form` event. Returns the submissions reloaded, with any invited
 /// recipients and the attachments' touches.

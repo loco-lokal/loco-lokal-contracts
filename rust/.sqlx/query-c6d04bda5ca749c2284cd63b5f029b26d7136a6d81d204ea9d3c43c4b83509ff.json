@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE mcp_tokens SET archived_at = (now() AT TIME ZONE 'utc'),\n                               updated_at = (now() AT TIME ZONE 'utc')\n         WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c6d04bda5ca749c2284cd63b5f029b26d7136a6d81d204ea9d3c43c4b83509ff"
+}

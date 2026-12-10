@@ -1,0 +1,175 @@
+[
+  {
+    "name": "search_templates",
+    "title": "Search Templates",
+    "description": "Search document templates by name",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "q": {
+          "type": "string",
+          "description": "Search query to filter templates by name"
+        },
+        "limit": {
+          "type": "integer",
+          "description": "The number of templates to return (default 10)"
+        }
+      },
+      "required": [
+        "q"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "load_template",
+    "title": "Load Template",
+    "description": "Load a template with its fields. Each field includes name, type, and the signing role name.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "template_id": {
+          "type": "integer",
+          "description": "Template identifier"
+        }
+      },
+      "required": [
+        "template_id"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  },
+  {
+    "name": "create_template",
+    "title": "Create Template",
+    "description": "Create a document template. Provide a URL to upload a PDF/DOCX file, or provide only a name to create an empty template and receive an edit URL where the file can be uploaded via the UI.",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "description": "Template name (used as the template name and required when url is not provided)"
+        },
+        "url": {
+          "type": "string",
+          "description": "Optional URL of a PDF or DOCX file to upload. If omitted, an empty template is created and the returned edit_url can be used to upload a file via the UI."
+        }
+      },
+      "required": [
+        "name"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": false,
+      "idempotentHint": false,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "send_documents",
+    "title": "Send Documents",
+    "description": "Send a document template for signing to specified submitters",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "template_id": {
+          "type": "integer",
+          "description": "Template identifier"
+        },
+        "submitters": {
+          "type": "array",
+          "description": "The list of submitters (signers)",
+          "items": {
+            "type": "object",
+            "properties": {
+              "email": {
+                "type": "string",
+                "description": "Submitter email address"
+              },
+              "name": {
+                "type": "string",
+                "description": "Submitter name"
+              },
+              "phone": {
+                "type": "string",
+                "description": "Submitter phone number in E.164 format"
+              },
+              "role": {
+                "type": "string",
+                "description": "Signing role name from the template"
+              },
+              "fields": {
+                "type": "array",
+                "description": "Prefill field values for this submitter (fields become readonly)",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "name": {
+                      "type": "string",
+                      "description": "Field name"
+                    },
+                    "value": {
+                      "description": "Prefilled value for the field"
+                    }
+                  },
+                  "required": [
+                    "name",
+                    "value"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "required": [
+        "template_id",
+        "submitters"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": false,
+      "destructiveHint": true,
+      "idempotentHint": false,
+      "openWorldHint": true
+    }
+  },
+  {
+    "name": "search_documents",
+    "title": "Search Documents",
+    "description": "Search signed or pending documents by submitter name, email, phone, or template name",
+    "inputSchema": {
+      "type": "object",
+      "properties": {
+        "q": {
+          "type": "string",
+          "description": "Search by submitter name, email, phone, or template name"
+        },
+        "limit": {
+          "type": "integer",
+          "description": "The number of results to return (default 10)"
+        }
+      },
+      "required": [
+        "q"
+      ]
+    },
+    "annotations": {
+      "readOnlyHint": true,
+      "destructiveHint": false,
+      "idempotentHint": true,
+      "openWorldHint": false
+    }
+  }
+]

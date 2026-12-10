@@ -7,11 +7,30 @@
 
 use serde_json::Value;
 
+/// Which characters string escaping replaces with `\uXXXX`, beyond what the `json` gem
+/// always escapes.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Escape {
+    /// Nothing more: `JSON.generate`, and `render json:` in Rails 8.1.
+    None,
+    /// `<`, `>` and `&`: `to_json` with the Rails 8.1 defaults
+    /// (`escape_js_separators_in_json = false`).
+    HtmlEntities,
+    /// `<`, `>`, `&`, U+2028 and U+2029: `to_json` with `escape_js_separators_in_json`.
+    All,
+}
+
 /// `value.to_json`.
 #[must_use]
 pub fn generate(value: &Value) -> String {
+    generate_escaped(value, Escape::All)
+}
+
+/// `value.to_json` (or `JSON.generate`) with the given escaping.
+#[must_use]
+pub fn generate_escaped(value: &Value, escape: Escape) -> String {
     let mut out = String::new();
-    write_value(&mut out, value);
+    write_value(&mut out, value, escape);
     out
 }
 
@@ -60,11 +79,11 @@ fn write_pretty(out: &mut String, value: &Value, depth: usize) {
             out.push('}');
         }
         Value::String(s) => out.push_str(&Value::String(s.clone()).to_string()),
-        other => write_value(out, other),
+        other => write_value(out, other, Escape::None),
     }
 }
 
-fn write_value(out: &mut String, value: &Value) {
+fn write_value(out: &mut String, value: &Value, escape: Escape) {
     match value {
         Value::Null => out.push_str("null"),
         Value::Bool(b) => out.push_str(if *b { "true" } else { "false" }),
@@ -74,14 +93,14 @@ fn write_value(out: &mut String, value: &Value) {
             (_, _, Some(f)) => out.push_str(&float(f)),
             _ => out.push_str(&n.to_string()),
         },
-        Value::String(s) => write_string(out, s),
+        Value::String(s) => write_string(out, s, escape),
         Value::Array(items) => {
             out.push('[');
             for (i, item) in items.iter().enumerate() {
                 if i > 0 {
                     out.push(',');
                 }
-                write_value(out, item);
+                write_value(out, item, escape);
             }
             out.push(']');
         }
@@ -91,24 +110,28 @@ fn write_value(out: &mut String, value: &Value) {
                 if i > 0 {
                     out.push(',');
                 }
-                write_string(out, key);
+                write_string(out, key, escape);
                 out.push(':');
-                write_value(out, item);
+                write_value(out, item, escape);
             }
             out.push('}');
         }
     }
 }
 
-fn write_string(out: &mut String, s: &str) {
+fn write_string(out: &mut String, s: &str, escape: Escape) {
     let quoted = Value::String(s.to_owned()).to_string();
+    if escape == Escape::None {
+        out.push_str(&quoted);
+        return;
+    }
     for c in quoted.chars() {
         match c {
             '<' => out.push_str("\\u003c"),
             '>' => out.push_str("\\u003e"),
             '&' => out.push_str("\\u0026"),
-            '\u{2028}' => out.push_str("\\u2028"),
-            '\u{2029}' => out.push_str("\\u2029"),
+            '\u{2028}' if escape == Escape::All => out.push_str("\\u2028"),
+            '\u{2029}' if escape == Escape::All => out.push_str("\\u2029"),
             c => out.push(c),
         }
     }
@@ -510,6 +533,19 @@ mod tests {
         assert_eq!(
             generate(&value),
             r#"["\u003ca \u0026 b\u003e\u2028",[1,0.5,-2]]"#
+        );
+    }
+
+    #[test]
+    fn escapes_as_asked() {
+        let value = serde_json::json!({ "<k>": "<a & b>\u{2028}\u{2029}/\u{1}" });
+        assert_eq!(
+            generate_escaped(&value, Escape::None),
+            "{\"<k>\":\"<a & b>\u{2028}\u{2029}/\\u0001\"}"
+        );
+        assert_eq!(
+            generate_escaped(&value, Escape::HtmlEntities),
+            "{\"\\u003ck\\u003e\":\"\\u003ca \\u0026 b\\u003e\u{2028}\u{2029}/\\u0001\"}"
         );
     }
 }

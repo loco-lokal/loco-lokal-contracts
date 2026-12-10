@@ -142,6 +142,20 @@ pub async fn find_by_access_token_digest(
     .await?)
 }
 
+/// `Mcp::McpBaseController#user_from_api_key`: the active user of an active MCP token.
+pub async fn find_by_mcp_token_digest(
+    db: impl PgExecutor<'_>,
+    sha256: &str,
+) -> Result<Option<User>, DbError> {
+    Ok(select_user!(
+        "archived_at IS NULL AND id = (SELECT user_id FROM mcp_tokens
+                                       WHERE sha256 = $1 AND archived_at IS NULL)",
+        sha256
+    )
+    .fetch_optional(db)
+    .await?)
+}
+
 /// Devise's `case_insensitive_keys` and `strip_whitespace_keys` for `email`.
 #[must_use]
 pub fn normalize_email(email: &str) -> String {

@@ -240,4 +240,5 @@ pub fn router() -> Router<AppState> {
         .merge(crate::submissions::router())
         .merge(crate::submitters::router())
         .merge(crate::settings::router())
+        .merge(crate::mcp::router())
 }
