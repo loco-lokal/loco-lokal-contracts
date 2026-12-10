@@ -9,6 +9,7 @@ pub mod email_variables;
 pub mod errors;
 pub mod files;
 pub mod forms;
+pub mod highlight;
 pub mod images;
 pub mod l10n;
 pub mod locale;
@@ -56,6 +57,8 @@ pub type JobContext = AppState;
 pub fn job_registry() -> loco_jobs::Registry<JobContext> {
     loco_jobs::Registry::default()
         .register::<webhooks::SendWebhook>()
+        .register::<webhooks::SendTestWebhook>()
+        .register::<search::ReindexAllSearchEntries>()
         .register::<purge::PurgeBlobs>()
         .register::<search::ReindexSearchEntry>()
         .register::<mail::SendInvitation>()

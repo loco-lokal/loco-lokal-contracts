@@ -166,7 +166,7 @@ fn to_query(value: &Value, prefix: &str, out: &mut Vec<String>) {
 }
 
 /// `url_for(params:)` on the current page.
-fn url_for(path: &str, query: &Map<String, Value>) -> String {
+pub(crate) fn url_for(path: &str, query: &Map<String, Value>) -> String {
     let mut parts = Vec::new();
     to_query(&Value::Object(query.clone()), "", &mut parts);
     if parts.is_empty() {

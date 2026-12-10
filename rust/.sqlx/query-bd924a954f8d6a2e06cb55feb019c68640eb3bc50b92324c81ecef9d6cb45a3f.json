@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE webhook_urls SET secret = $2, updated_at = now() AT TIME ZONE 'UTC' WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bd924a954f8d6a2e06cb55feb019c68640eb3bc50b92324c81ecef9d6cb45a3f"
+}

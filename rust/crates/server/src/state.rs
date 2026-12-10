@@ -71,6 +71,24 @@ impl AppState {
         Ok(state)
     }
 
+    /// `ActionMailerConfigsInterceptor` reads the stored SMTP settings for every email; the
+    /// Rust mailer reads them again after they change.
+    pub async fn reload_mailer(&self) -> anyhow::Result<()> {
+        let delivery = mail_delivery(&self.db, &self.secrets).await?;
+        self.mailer.replace(delivery).context("configuring SMTP")?;
+        Ok(())
+    }
+
+    /// `LoadActiveStorageConfigs.reload`: the stored storage settings, in production and
+    /// unless storage is configured through the environment.
+    pub async fn reload_storage(&self) -> anyhow::Result<()> {
+        let config = storage_config(&self.config, &self.db, &self.secrets).await?;
+        self.storage
+            .replace(&config)
+            .context("configuring file storage")?;
+        Ok(())
+    }
+
     /// The app's origin for absolute links, e.g. `http://localhost:3000`.
     #[must_use]
     pub fn default_url(&self) -> String {

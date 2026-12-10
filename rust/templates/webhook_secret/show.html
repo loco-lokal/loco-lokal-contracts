@@ -1,0 +1,30 @@
+{#- Port of app/views/webhook_secret/show.erb outside the Hotwire Native apps. Locals: `id`,
+    `key`, `value`. -#}
+{% extends layout %}
+{% import "shared/_turbo_modal.html" as modal %}
+{% import "shared/_button_title.html" as buttons %}
+{% block content %}
+{% call modal.turbo_modal(t('webhook_security')) %}
+  <div class="text-center mb-4">
+    <div class="inline-flex justify-center">
+      <a class="block bg-base-300 md:min-w-[112px] text-sm font-semibold whitespace-nowrap py-1.5 px-4 rounded-l-3xl" data-turbo-frame="modal" href="/webhook_secret/{{ id }}">{{ t('secret') }}</a>
+      <a class="block bg-base-200 md:min-w-[112px] text-sm font-semibold whitespace-nowrap py-1.5 px-4 rounded-r-3xl" data-turbo-frame="modal" href="/webhook_hmac/{{ id }}">{{ t('hmac') }}</a>
+    </div>
+  </div>
+  <form data-turbo-frame="_top" class="space-y-4" id="edit_webhook_url_{{ id }}" action="/webhook_secret/{{ id }}" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="patch" /><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" />
+    <div class="space-y-2">
+        <div class="form-control">
+          <label class="label" for="webhook_url_secret_key">{{ t('key') }}</label>
+          <input class="base-input" placeholder="X-Example-Header" type="text" {% if key is not none %}value="{{ key }}" {% endif %}name="webhook_url[secret][key]" id="webhook_url_secret_key" />
+        </div>
+        <div class="form-control">
+          <label class="label" for="webhook_url_secret_value">{{ t('value') }}</label>
+          <input class="base-input" type="text" {% if value is not none %}value="{{ value }}" {% endif %}name="webhook_url[secret][value]" id="webhook_url_secret_value" />
+        </div>
+    </div>
+    <div class="form-control pt-2">
+      <button name="button" type="submit" class="base-button">{{ buttons.button_title(title=t('submit'), disabled_with=t('submitting')) }}
+</button>
+    </div>
+</form>{% endcall %}
+{% endblock %}

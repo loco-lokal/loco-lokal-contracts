@@ -1,0 +1,64 @@
+{#- Port of app/views/api_settings/index.html.erb outside the Hotwire Native apps. Locals:
+    `token`, `obscured_token`, `samples` (`[{title, method, badge, path, text, html}]`). -#}
+{% extends "layouts/application.html" %}
+{% import "shared/_button_title.html" as buttons %}
+{% block content %}
+<div class="flex flex-wrap space-y-4 md:flex-nowrap md:space-y-0 md:space-x-10">
+  {% include "shared/_settings_nav.html" %}
+  <div class="flex-grow">
+    <div class="flex flex-col gap-2 md:flex-row md:justify-between md:items-end mb-4">
+      <h1 class="text-3xl md:text-4xl font-bold">API</h1>
+      {% include "shared/_test_mode_toggle.html" %}
+    </div>
+    <div class="card bg-base-200">
+      <div class="card-body p-6">
+        <label for="api_key" class="text-sm font-semibold">X-Auth-Token</label>
+        <div class="flex flex-col md:flex-row gap-4">
+          <div class="flex w-full space-x-4">
+            {% if testing_account %}
+              <masked-input class="block w-full" data-token="{{ token }}">
+                <input id="api_key" type="text" value="{{ obscured_token }}" class="input font-mono input-bordered w-full" autocomplete="off" readonly>
+              </masked-input>
+              {% with text=token, class='base-button', icon='copy', icon_class='w-6 h-6 text-white', copy_title=t('copy'), copied_title=t('copied') %}{% include "shared/_clipboard_copy.html" %}{% endwith %}
+            {% else %}
+              <a id="access_token_container" href="/settings/reveal_access_token" data-turbo-frame="modal" data-native-modal="medium" aria-label="{{ t('reveal_api_key') }}" class="flex w-full space-x-4">
+                <input id="api_key" type="text" value="{{ obscured_token }}" class="input font-mono input-bordered w-full" autocomplete="off" readonly>
+                <div class="base-button">
+                  {{ svg_icon('copy', class='w-6 h-6 text-white') }}
+                  <span class="hidden md:inline">{{ t('copy') }}</span>
+                </div>
+              </a>
+            {% endif %}
+          </div>
+          <form class="button_to" method="post" action="/settings/api"><button class="white-button w-full" data-turbo-confirm="{{ t('remove_existing_api_token_and_generated_a_new_one_are_you_sure_') }}" type="submit">{{ buttons.button_title(title=t('rotate'), disabled_with=t('rotate'), icon=svg_icon('reload', class='w-6 h-6')) }}
+</button><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" /></form>
+        </div>
+      </div>
+    </div>
+    <div class="space-y-4 mt-4">
+      {% for sample in samples %}
+      <div class="collapse collapse-plus bg-base-200 px-1">
+        <input type="checkbox">
+        <div class="collapse-title text-xl font-medium">
+          <div>
+            {{ sample.title }}
+          </div>
+          <div class="mt-1">
+            <div class="badge {{ sample.badge }} badge-lg">{{ sample.method }}</div>
+            <div class="badge badge-primary badge-lg">{{ sample.path }}</div>
+          </div>
+        </div>
+        <div class="collapse-content" style="display: inherit">
+          <div class="mockup-code overflow-hidden">
+            <span class="top-0 right-0 absolute">
+              {% with text=sample.text, class='btn btn-ghost text-white', icon='copy', icon_class='w-6 h-6 text-white', copy_title=t('copy'), copied_title=t('copied') %}{% include "shared/_clipboard_copy.html" %}{% endwith %}
+            </span>
+            <pre data-prefix="$"><code class="overflow-hidden w-full">{{ sample.html | safe }}</code></pre>
+          </div>
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</div>
+{% endblock %}

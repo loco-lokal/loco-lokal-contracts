@@ -8,7 +8,10 @@
 
 pub mod plain_text;
 
-use std::time::Duration;
+use std::{
+    sync::{Arc, RwLock},
+    time::Duration,
+};
 
 use lettre::{
     AsyncSmtpTransport, AsyncTransport, Tokio1Executor,
@@ -213,35 +216,63 @@ pub struct EmailAttachment {
     pub data: Vec<u8>,
 }
 
+/// Delivers email with the current settings. [`Mailer::replace`] swaps them when the stored
+/// SMTP settings change (Rails reads them for every email).
 #[derive(Clone)]
 pub struct Mailer {
+    current: Arc<RwLock<Arc<Transport>>>,
+}
+
+struct Transport {
     delivery: Delivery,
     transport: Option<AsyncSmtpTransport<Tokio1Executor>>,
 }
 
-impl Mailer {
-    pub fn new(delivery: Delivery) -> Result<Self, MailerError> {
+impl Transport {
+    fn new(delivery: Delivery) -> Result<Self, MailerError> {
         let transport = match &delivery {
             Delivery::Smtp { settings, .. } => Some(build_transport(settings)?),
             Delivery::Discard => None,
         };
-
         Ok(Self {
             delivery,
             transport,
         })
     }
+}
+
+impl Mailer {
+    pub fn new(delivery: Delivery) -> Result<Self, MailerError> {
+        Ok(Self {
+            current: Arc::new(RwLock::new(Arc::new(Transport::new(delivery)?))),
+        })
+    }
+
+    /// Delivers with `delivery` from now on.
+    pub fn replace(&self, delivery: Delivery) -> Result<(), MailerError> {
+        let transport = Arc::new(Transport::new(delivery)?);
+        *self.current.write().expect("mailer lock") = transport;
+        Ok(())
+    }
+
+    fn current(&self) -> Arc<Transport> {
+        self.current.read().expect("mailer lock").clone()
+    }
 
     #[must_use]
-    pub fn delivery(&self) -> &Delivery {
-        &self.delivery
+    pub fn delivery(&self) -> Delivery {
+        self.current().delivery.clone()
     }
 
     /// Builds the MIME message with the sender rules applied.
     pub fn build(&self, email: &Email) -> Result<lettre::Message, MailerError> {
+        Self::build_with(&self.current(), email)
+    }
+
+    fn build_with(current: &Transport, email: &Email) -> Result<lettre::Message, MailerError> {
         let from = resolve_from(
             email.from.as_deref().unwrap_or(DEFAULT_FROM),
-            match &self.delivery {
+            match &current.delivery {
                 Delivery::Smtp { from, .. } => from,
                 Delivery::Discard => &SenderOverride::None,
             },
@@ -304,7 +335,8 @@ impl Mailer {
     }
 
     pub async fn deliver(&self, email: &Email) -> Result<Delivered, MailerError> {
-        let message = self.build(email)?;
+        let current = self.current();
+        let message = Self::build_with(&current, email)?;
         let from = message
             .envelope()
             .from()
@@ -317,7 +349,7 @@ impl Mailer {
             .map(ToString::to_string)
             .collect();
 
-        if let Some(transport) = &self.transport {
+        if let Some(transport) = &current.transport {
             transport.send(message).await?;
             Ok(Delivered {
                 from,

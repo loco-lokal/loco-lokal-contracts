@@ -1,0 +1,59 @@
+{#- Port of app/views/verify_pdf_signature/_result.html.erb. Locals: `files` (`filename`,
+    `count`, `signatures`: `messages`, `reason`, `time`, `common_name`, `type`). -#}
+<div id="result">
+  {% for file in files %}
+    <div class="mb-4 border border-base-300 rounded-md py-2 px-3">
+      {% if file.count == 0 %}
+        <div class="text-sm">
+          {{ file.filename }}
+        </div>
+        <p class="text-xl font-medium">
+          {{ t('there_are_no_signatures') }}...
+        </p>
+      {% else %}
+        <div class="flex items-center space-x-1 border-b border-dashed border-base-300 pb-2">
+          {{ svg_icon('file_text', class='w-5 h-5 inline') }}
+          <span>{{ file.filename }} - {{ file.count }} {% if file.count == 1 %}Signature{% else %}Signatures{% endif %}</span>
+        </div>
+        {% for signature in file.signatures %}
+          <div class="mt-3">
+            <div class="space-y-1 font-medium pb-2 text-xl">
+              {% for message in signature.messages %}
+                <p class="flex space-x-1 items-center">
+                  {% if message.status == 'error' %}
+                    {{ svg_icon('x_circle', class='w-6 h-6 text-red-500') }}
+                  {% elif message.status == 'success' %}
+                    {{ svg_icon('circle_check', class='w-6 h-6 text-green-500') }}
+                  {% elif message.status == 'warning' %}
+                    {{ svg_icon('alert_circle', class='w-6 h-6 text-yellow-500') }}
+                  {% endif %}
+                  <span>
+                    {{ message.text }}
+                  </span>
+                </p>
+              {% endfor %}
+            </div>
+            <div class="flex items-center space-x-1">
+              {{ svg_icon('user', class='w-5 h-5 inline') }}
+              <span>{{ signature.reason }}</span>
+            </div>
+            {% if signature.time %}
+              <div class="flex items-center space-x-1">
+                {{ svg_icon('calendar', class='w-5 h-5 inline') }}
+                <span>{{ signature.time }}</span>
+              </div>
+            {% endif %}
+            <div class="flex items-center space-x-1">
+              {{ svg_icon('certificate', class='w-5 h-5 inline') }}
+              <span>{{ signature.common_name }}</span>
+            </div>
+            <div class="flex items-center space-x-1">
+              {{ svg_icon('lock_access', class='w-5 h-5 inline') }}
+              <span>{{ signature.type }}</span>
+            </div>
+          </div>
+        {% endfor %}
+      {% endif %}
+    </div>
+  {% endfor %}
+</div>

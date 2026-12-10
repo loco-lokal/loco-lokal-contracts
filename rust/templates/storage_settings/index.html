@@ -1,0 +1,113 @@
+{#- Port of app/views/storage_settings/index.html.erb (with its four forms) outside the
+    Hotwire Native apps. Locals: `config_id`, `service`, `configs`. -#}
+{% extends "layouts/application.html" %}
+{% import "shared/_button_title.html" as buttons %}
+{% block content %}
+<div class="flex flex-wrap space-y-4 md:flex-nowrap md:space-y-0">
+  {% include "shared/_settings_nav.html" %}
+  <div class="flex-grow max-w-xl mx-auto">
+    <h1 class="text-3xl md:text-4xl font-bold mb-4">
+      {{ t('storage') }}
+    </h1>
+    <form class="w-full" id="{% if config_id %}edit_encrypted_config_{{ config_id }}{% else %}new_encrypted_config{% endif %}" autocomplete="off" action="/settings/storage" accept-charset="UTF-8" method="post"><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" />
+      <toggle-visible data-element-ids="[&quot;disk&quot;,&quot;aws_s3&quot;,&quot;google&quot;,&quot;azure&quot;]" class="block relative">
+        <ul class="items-center w-full text-sm font-medium text-gray-900 space-y-2 sm:space-y-0 sm:flex sm:space-x-2">
+          {% for (label, val) in [('Disk', 'disk'), ('AWS', 'aws_s3'), ('GCP', 'google'), ('Azure', 'azure')] %}
+            <li class="w-full text-sm font-medium flex items-center relative group py-3.5">
+              <input id="{{ val }}_radio" data-action="change:toggle-visible#trigger" class="base-radio ml-3 relative peer z-10" type="radio" value="{{ val }}" {% if service == val %}checked="checked" {% endif %}name="encrypted_config[selected]" />
+              <label for="{{ val }}_radio" class="absolute border-neutral-focus border rounded-xl left-0 right-0 top-0 bottom-0 flex items-center justify-center group-hover:bg-neutral group-hover:text-white">{{ label }}</label>
+            </li>
+          {% endfor %}
+        </ul>
+      </toggle-visible>
+      <disable-hidden id="disk" class="block my-4 {% if service != 'disk' %}hidden{% endif %}">
+  <input value="disk" type="hidden" name="encrypted_config[value][service]" id="encrypted_config_value_service" />
+<div class="alert my-4">
+  {{ svg_icon('info_circle', class='stroke-current flex-shrink-0 w-6 h-6') }}
+  <div>
+    <p class="font-bold">
+      {{ t('store_all_files_on_disk') }}
+    </p>
+    <p class="text-gray-700">
+      {{ t('no_configs_are_needed_but_make_sure_your_disk_is_persistent') }}
+      <br>
+      <i>({{ t('not_suitable_for_heroku_and_other_paas') }})</i>
+    </p>
+  </div>
+</div>
+      </disable-hidden>
+      <disable-hidden id="aws_s3" class="block my-4 space-y-4 {% if service != 'aws_s3' %}hidden{% endif %}">
+  <input value="aws_s3" type="hidden" name="encrypted_config[value][service]" id="encrypted_config_value_service" />
+    <div class="grid md:grid-cols-2 gap-4">
+      <div class="form-control">
+        <label class="label" for="encrypted_config_value_configs_access_key_id">Access key ID</label>
+        <input {% if configs.access_key_id is not none %}value="{{ configs.access_key_id }}" {% endif %}required="required" class="base-input" type="text" name="encrypted_config[value][configs][access_key_id]" id="encrypted_config_value_configs_access_key_id" />
+      </div>
+      <div class="form-control">
+        <label class="label" for="encrypted_config_value_configs_secret_access_key">Secret access key</label>
+        <input required="required" class="base-input" placeholder="{% if configs.secret_access_key %}*************{% endif %}" type="password" name="encrypted_config[value][configs][secret_access_key]" id="encrypted_config_value_configs_secret_access_key" />
+      </div>
+    </div>
+    <div class="grid md:grid-cols-2 gap-4">
+      <div class="form-control">
+        <label class="label" for="encrypted_config_value_configs_region">Region</label>
+        <input {% if configs.region is not none %}value="{{ configs.region }}" {% endif %}required="required" class="base-input" type="text" name="encrypted_config[value][configs][region]" id="encrypted_config_value_configs_region" />
+      </div>
+      <div class="form-control">
+        <label class="label" for="encrypted_config_value_configs_bucket">Bucket</label>
+        <input value="{% if service == 'aws_s3' and configs.bucket is not none %}{{ configs.bucket }}{% endif %}" required="required" class="base-input" type="text" name="encrypted_config[value][configs][bucket]" id="encrypted_config_value_configs_bucket" />
+      </div>
+    </div>
+    <div class="form-control">
+      <label class="label" for="encrypted_config_value_configs_endpoint">Endpoint ({{ t('optional') }})</label>
+      <input {% if configs.endpoint is not none %}value="{{ configs.endpoint }}" {% endif %}type="url" class="base-input" name="encrypted_config[value][configs][endpoint]" id="encrypted_config_value_configs_endpoint" />
+      <label class="label">
+        <span class="label-text-alt">{{ t('for_aws_s3_compatible_apis_like_minio') }}</span>
+      </label>
+    </div>
+      </disable-hidden>
+      <disable-hidden id="google" class="block mt-4 space-y-4 mb-6 {% if service != 'google' %}hidden{% endif %}">
+  <input value="google" type="hidden" name="encrypted_config[value][service]" id="encrypted_config_value_service" />
+    <div class="grid md:grid-cols-2 gap-4">
+      <div class="form-control">
+        <label class="label" for="encrypted_config_value_configs_project">Project</label>
+        <input {% if configs.project is not none %}value="{{ configs.project }}" {% endif %}required="required" class="base-input" type="text" name="encrypted_config[value][configs][project]" id="encrypted_config_value_configs_project" />
+      </div>
+      <div class="form-control">
+        <label class="label" for="encrypted_config_value_configs_bucket">Bucket</label>
+        <input value="{% if service == 'google' and configs.bucket is not none %}{{ configs.bucket }}{% endif %}" required="required" class="base-input" type="text" name="encrypted_config[value][configs][bucket]" id="encrypted_config_value_configs_bucket" />
+      </div>
+    </div>
+    <div class="form-control">
+      <label class="label" for="encrypted_config_value_configs_credentials">Credentials (JSON key content)</label>
+      <textarea required="required" class="base-textarea w-full font-mono" rows="4" placeholder="{% if configs.credentials %}{
+**REDACTED**
+}{% endif %}" name="encrypted_config[value][configs][credentials]" id="encrypted_config_value_configs_credentials">
+</textarea>
+    </div>
+      </disable-hidden>
+      <disable-hidden id="azure" class="block mt-4 space-y-4 mb-6 {% if service != 'azure' %}hidden{% endif %}">
+  <input value="azure" type="hidden" name="encrypted_config[value][service]" id="encrypted_config_value_service" />
+    <div class="grid md:grid-cols-2 gap-4">
+      <div class="form-control">
+        <label class="label" for="encrypted_config_value_configs_storage_account_name">Storage Account Name</label>
+        <input {% if configs.storage_account_name is not none %}value="{{ configs.storage_account_name }}" {% endif %}required="required" class="base-input" type="text" name="encrypted_config[value][configs][storage_account_name]" id="encrypted_config_value_configs_storage_account_name" />
+      </div>
+      <div class="form-control">
+        <label class="label" for="encrypted_config_value_configs_container">Container</label>
+        <input {% if configs.container is not none %}value="{{ configs.container }}" {% endif %}required="required" class="base-input" type="text" name="encrypted_config[value][configs][container]" id="encrypted_config_value_configs_container" />
+      </div>
+    </div>
+    <div class="form-control">
+      <label class="label" for="encrypted_config_value_configs_storage_access_key">Storage Access Key</label>
+      <input required="required" class="base-input" placeholder="{% if configs.storage_access_key %}*************{% endif %}" type="password" name="encrypted_config[value][configs][storage_access_key]" id="encrypted_config_value_configs_storage_access_key" />
+    </div>
+      </disable-hidden>
+      <div class="form-control">
+        <button name="button" type="submit" class="base-button">{{ buttons.button_title(title=t('save'), disabled_with=t('saving')) }}
+</button>
+      </div>
+</form>  </div>
+  <div class="w-0 lg:w-52"></div>
+</div>
+{% endblock %}

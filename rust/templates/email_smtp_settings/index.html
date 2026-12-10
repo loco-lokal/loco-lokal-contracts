@@ -1,0 +1,63 @@
+{#- Port of app/views/email_smtp_settings/index.html.erb outside multitenant mode and the
+    Hotwire Native apps. Locals: `config_id`, `host`, `port`, `username`,
+    `password_present`, `domain`, `authentication`, `security`, `from_email`. -#}
+{% extends "layouts/application.html" %}
+{% import "shared/_button_title.html" as buttons %}
+{% block content %}
+<div class="flex flex-wrap space-y-4 md:flex-nowrap md:space-y-0">
+  {% include "shared/_settings_nav.html" %}
+  <div class="flex-grow max-w-xl mx-auto min-w-0">
+    <h1 class="text-3xl md:text-4xl font-bold mb-4">Email SMTP</h1>
+    <form class="space-y-4" id="{% if config_id %}edit_encrypted_config_{{ config_id }}{% else %}new_encrypted_config{% endif %}" autocomplete="off" action="/settings/email" accept-charset="UTF-8" method="post"><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" />
+        <div class="grid md:grid-cols-2 gap-4">
+          <div class="form-control">
+            <label class="label" for="encrypted_config_value_host">Host</label>
+            <input {% if host is not none %}value="{{ host }}" {% endif %}required="required" class="base-input" type="text" name="encrypted_config[value][host]" id="encrypted_config_value_host" />
+          </div>
+          <div class="form-control">
+            <label class="label" for="encrypted_config_value_port">Port</label>
+            <input {% if port is not none %}value="{{ port }}" {% endif %}required="required" class="base-input" type="text" name="encrypted_config[value][port]" id="encrypted_config_value_port" />
+          </div>
+        </div>
+        <div class="grid md:grid-cols-2 gap-4">
+          <div class="form-control">
+            <label class="label" for="encrypted_config_value_username">Username</label>
+            <input {% if username is not none %}value="{{ username }}" {% endif %}class="base-input" type="text" name="encrypted_config[value][username]" id="encrypted_config_value_username" />
+          </div>
+          <div class="form-control">
+            <label class="label" for="encrypted_config_value_password">Password</label>
+            <input class="base-input" {% if password_present %}required="required" {% endif %}placeholder="{% if password_present %}*************{% endif %}" type="password" name="encrypted_config[value][password]" id="encrypted_config_value_password" />
+          </div>
+        </div>
+        <div class="grid md:grid-cols-2 gap-4">
+          <div class="form-control">
+            <label class="label" for="encrypted_config_value_domain">Domain ({{ t('optional') }})</label>
+            <input {% if domain is not none %}value="{{ domain }}" {% endif %}class="base-input" type="text" name="encrypted_config[value][domain]" id="encrypted_config_value_domain" />
+          </div>
+          <div class="form-control">
+            <label class="label" for="encrypted_config_value_authentication">Authentication</label>
+            <select required="required" class="base-select" name="encrypted_config[value][authentication]" id="encrypted_config_value_authentication"><option value="">{{ t('helpers.select.prompt') }}</option>
+{% for (label, val) in [('Plain', 'plain'), ('Login', 'login'), ('CRAM-MD5', 'cram_md5')] %}<option {% if authentication == val %}selected="selected" {% endif %}value="{{ val }}">{{ label }}</option>{% if not loop.last %}
+{% endif %}{% endfor %}</select>
+          </div>
+        </div>
+          <div class="form-control">
+            <label class="label" for="encrypted_config_value_security_label">SMTP Security</label>
+            <div class="flex flex-wrap items-center gap-x-6">
+              {% for (label, val) in [('STARTTLS', 'none'), ('TLS', 'tls'), ('SSL', 'ssl'), ('Noverify', 'noverify')] %}{% if not loop.first %}                {% endif %}<label for="{{ val }}_radio" class="label">
+                  <input id="{{ val }}_radio" class="base-radio mr-2" type="radio" value="{{ val }}" {% if (not security and val == 'none') or security == val %}checked="checked" {% endif %}name="encrypted_config[value][security]" />
+                  {{ label }}
+</label>{% endfor %}            </div>
+          </div>
+        <div class="form-control">
+          <label class="label" for="encrypted_config_value_from_email">{{ t('send_from_email') }}</label>
+          <input {% if from_email is not none %}value="{{ from_email }}" {% endif %}required="required" class="base-input" type="email" name="encrypted_config[value][from_email]" id="encrypted_config_value_from_email" />
+        </div>
+      <div class="form-control pt-2">
+        <button name="button" type="submit" class="base-button">{{ buttons.button_title(title=t('save'), disabled_with=t('saving')) }}
+</button>
+      </div>
+</form>  </div>
+  <div class="w-0 lg:w-52"></div>
+</div>
+{% endblock %}

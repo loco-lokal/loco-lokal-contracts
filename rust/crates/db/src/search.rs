@@ -903,6 +903,32 @@ pub async fn submitter_contacts(
     Ok(q.fetch_all(db).await?)
 }
 
+/// `SearchEntries.reindex_all`: every submitter, every named submission and every
+/// template, each by id (`find_each`).
+pub async fn reindex_all(db: &PgPool) -> Result<(), DbError> {
+    let submitters = sqlx::query_scalar!("SELECT id FROM submitters ORDER BY id")
+        .fetch_all(db)
+        .await?;
+    for id in submitters {
+        index_submitter(db, id).await?;
+    }
+    let submissions = sqlx::query!("SELECT id, account_id, name FROM submissions ORDER BY id")
+        .fetch_all(db)
+        .await?;
+    for row in submissions {
+        if let Some(name) = row.name.filter(|n| !n.trim().is_empty()) {
+            index_name(db, "Submission", row.id, row.account_id, &name).await?;
+        }
+    }
+    let templates = sqlx::query!("SELECT id, account_id, name FROM templates ORDER BY id")
+        .fetch_all(db)
+        .await?;
+    for row in templates {
+        index_name(db, "Template", row.id, row.account_id, &row.name).await?;
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

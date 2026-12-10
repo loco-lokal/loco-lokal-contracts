@@ -867,3 +867,61 @@ pub async fn testing_admin_uuid(
     .fetch_optional(db)
     .await?)
 }
+
+/// A user's `access_tokens` row (`has_one :access_token`); `token` is encrypted.
+#[derive(Clone, Debug)]
+pub struct AccessTokenRow {
+    pub id: i64,
+    pub token: String,
+}
+
+/// `user.access_token` without building one.
+pub async fn find_access_token(
+    db: impl PgExecutor<'_>,
+    user_id: i64,
+) -> Result<Option<AccessTokenRow>, DbError> {
+    Ok(sqlx::query_as!(
+        AccessTokenRow,
+        "SELECT id, token FROM access_tokens WHERE user_id = $1 ORDER BY id LIMIT 1",
+        user_id
+    )
+    .fetch_optional(db)
+    .await?)
+}
+
+/// Inserts an access token; `token` must be encrypted, `sha256` is of the plain token.
+pub async fn insert_access_token(
+    db: impl PgExecutor<'_>,
+    user_id: i64,
+    token: &str,
+    sha256: &str,
+) -> Result<i64, DbError> {
+    Ok(sqlx::query_scalar!(
+        "INSERT INTO access_tokens (user_id, token, sha256, created_at, updated_at)
+         VALUES ($1, $2, $3, now() AT TIME ZONE 'UTC', now() AT TIME ZONE 'UTC') RETURNING id",
+        user_id,
+        token,
+        sha256
+    )
+    .fetch_one(db)
+    .await?)
+}
+
+/// Replaces an access token's value.
+pub async fn update_access_token(
+    db: impl PgExecutor<'_>,
+    id: i64,
+    token: &str,
+    sha256: &str,
+) -> Result<(), DbError> {
+    sqlx::query!(
+        "UPDATE access_tokens SET token = $2, sha256 = $3, updated_at = now() AT TIME ZONE 'UTC'
+         WHERE id = $1",
+        id,
+        token,
+        sha256
+    )
+    .execute(db)
+    .await?;
+    Ok(())
+}

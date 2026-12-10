@@ -1,0 +1,115 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT id, uuid, webhook_url_id, record_id, record_type, event_type, status, created_at\n         FROM webhook_events\n         WHERE webhook_url_id = $1 AND ($2::text IS NULL OR status = $2)\n         ORDER BY id DESC LIMIT $3 OFFSET $4",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "webhook_events",
+            "name": "id"
+          }
+        }
+      },
+      {
+        "ordinal": 1,
+        "name": "uuid",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "webhook_events",
+            "name": "uuid"
+          }
+        }
+      },
+      {
+        "ordinal": 2,
+        "name": "webhook_url_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "webhook_events",
+            "name": "webhook_url_id"
+          }
+        }
+      },
+      {
+        "ordinal": 3,
+        "name": "record_id",
+        "type_info": "Int8",
+        "origin": {
+          "Table": {
+            "table": "webhook_events",
+            "name": "record_id"
+          }
+        }
+      },
+      {
+        "ordinal": 4,
+        "name": "record_type",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "webhook_events",
+            "name": "record_type"
+          }
+        }
+      },
+      {
+        "ordinal": 5,
+        "name": "event_type",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "webhook_events",
+            "name": "event_type"
+          }
+        }
+      },
+      {
+        "ordinal": 6,
+        "name": "status",
+        "type_info": "Varchar",
+        "origin": {
+          "Table": {
+            "table": "webhook_events",
+            "name": "status"
+          }
+        }
+      },
+      {
+        "ordinal": 7,
+        "name": "created_at",
+        "type_info": "Timestamp",
+        "origin": {
+          "Table": {
+            "table": "webhook_events",
+            "name": "created_at"
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8",
+        "Text",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "ee5cd743ddee71c6f26fd8a1ac75b7463b86c92d8f85bfdf199398be1aaf9fd6"
+}

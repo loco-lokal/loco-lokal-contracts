@@ -1,0 +1,139 @@
+{#- Port of app/views/webhook_settings/show.html.erb outside the Hotwire Native apps.
+    Locals: `index` (rendered by `#index`), `show_test_toggle`, `webhook` (`id`, `url`,
+    `events`), `events` (`name`, `form`), `log` (`status`, `all_url`, `success_url`,
+    `error_url`, `rows`, `pagy`), `example` (`code`, `test`). -#}
+{% extends "layouts/application.html" %}
+{% import "shared/_button_title.html" as buttons %}
+{% block content %}
+<div class="flex flex-wrap space-y-4 md:flex-nowrap md:space-y-0 md:space-x-10">
+  {% include "shared/_settings_nav.html" %}
+  <div class="flex-grow">
+    <div class="flex flex-col gap-2 md:flex-row md:justify-between md:items-end mb-4">
+      <h1 class="text-3xl md:text-4xl font-bold">Webhook</h1>
+      <div class="flex flex-col gap-2 md:flex-row md:justify-between md:items-center">
+        {% if show_test_toggle %}
+          {% include "shared/_test_mode_toggle.html" %}
+        {% endif %}
+        {% if webhook.id and index %}
+          <a class="md:ml-3 btn bg-white btn-outline btn-md gap-2 w-full md:w-fit" aria-label="{{ t('new_webhook') }}" data-turbo-frame="modal" href="/settings/webhooks/new">
+            {{ svg_icon('plus', class='w-6 h-6') }}
+            <span>{{ t('new_webhook') }}</span>
+</a>{% endif %}      </div>
+    </div>
+    <div class="card bg-base-200">
+      <div class="card-body p-6">
+        <div class="flex flex-col gap-2 md:flex-row md:justify-between md:items-end md:relative">
+          <label class="text-sm font-semibold" for="url">Webhook URL</label>
+          {% if webhook.id %}
+            <div class="flex items-center space-x-2 md:absolute md:right-0">
+              <a class="btn btn-outline btn-sm bg-white" aria-label="{{ t('webhook_security') }}" data-turbo-frame="modal" href="/webhook_secret/{{ webhook.id }}">
+                {{ svg_icon('lock', class='w-4 h-4') }}
+                <span>{{ t('security') }}</span>
+</a>              <div class="tooltip tooltip-left md:tooltip-top tooltip-no-touch" data-tip="{{ t('delete_webhook') }}">
+                <form class="button_to" method="post" action="/settings/webhooks/{{ webhook.id }}"><input type="hidden" name="_method" value="delete" /><button class="btn btn-warning btn-sm" data-turbo-confirm="{{ t('are_you_sure_') }}" type="submit">
+                  <span>{{ t('delete') }}</span>
+</button><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" /></form>              </div>
+            </div>
+          {% endif %}
+        </div>
+        {% if webhook.id %}<form class="edit_webhook_url" id="edit_webhook_url_{{ webhook.id }}" autocomplete="off" action="/settings/webhooks/{{ webhook.id }}" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="patch" /><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" />{% else %}<form class="new_webhook_url" id="new_webhook_url" autocomplete="off" action="/settings/webhooks" accept-charset="UTF-8" method="post"><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" />{% endif %}
+          <div class="flex flex-row flex-wrap space-y-2 md:space-y-0 md:flex-nowrap md:space-x-2">
+            <input class="input font-mono input-bordered w-full" placeholder="https://example.com/hook" required="required" type="url" {% if webhook.url is not none %}value="{{ webhook.url }}" {% endif %}name="webhook_url[url]" id="webhook_url_url" />
+            <button name="button" type="submit" class="base-button w-full md:w-32">{{ buttons.button_title(title=t('save'), disabled_with=t('saving')) }}
+</button>
+          </div>
+          {% if not webhook.id %}
+            <div class="space-y-4 mt-4">
+              {% with grid='grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-y-2' %}{% include "webhook_settings/_event_checkboxes.html" %}{% endwith %}
+            </div>
+          {% endif %}
+</form>{% if webhook.id %}          <form class="mt-2" id="edit_webhook_url_{{ webhook.id }}" autocomplete="off" action="/webhook_preferences/{{ webhook.id }}" accept-charset="UTF-8" method="post"><input type="hidden" name="_method" value="put" /><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" />
+            <div class="space-y-4">
+              {% for group in [events | selectattr('form') | list, events | rejectattr('form') | list] %}
+                <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-y-4">
+                  {% for event in group %}
+                      <div class="flex">
+                        <label class="flex items-center cursor-pointer">
+                          <submit-form data-on="change" class="flex">
+                            <input name="webhook_url[events][{{ event.name }}]" type="hidden" value="0" /><input class="base-checkbox" type="checkbox" value="1" {% if event.name in webhook.events %}checked="checked" {% endif %}name="webhook_url[events][{{ event.name }}]" id="webhook_url_events_{{ event.name }}" />
+                          </submit-form>
+                          <span class="ml-2">{{ event.name }}</span>
+                        </label>
+                      </div>
+                  {% endfor %}
+                </div>
+              {% endfor %}
+            </div>
+</form>{% endif %}      </div>
+    </div>
+    {% if log %}
+      <div class="mt-6">
+        <h2 id="log" class="text-2xl md:text-3xl font-bold">{{ t('event_log') }}</h2>
+        <div class="tabs border-b mt-4">
+          <a style="margin-bottom: -1px" class="tab h-10 text-base {% if not log.status %}tab-active tab-bordered{% else %}pb-[3px]{% endif %}" href="{{ log.all_url }}">{{ t('all') }}</a>
+          <a style="margin-bottom: -1px" class="tab h-10 text-base {% if log.status == 'success' %}tab-active tab-bordered{% else %}pb-[3px]{% endif %}" href="{{ log.success_url }}">{{ t('succeeded') }}</a>
+          <a style="margin-bottom: -1px" class="tab h-10 text-base {% if log.status == 'error' %}tab-active tab-bordered{% else %}pb-[3px]{% endif %}" href="{{ log.error_url }}">{{ t('failed') }}</a>
+        </div>
+        {% if log.rows %}
+          <div class="divide-y divide-base-300 rounded-lg">
+            {% for webhook_event in log.rows %}{% include "webhook_events/_event_row.html" %}
+{% endfor %}
+          </div>
+        {% else %}
+          <div class="text-center py-4">
+            {{ t('there_are_no_events') }}
+          </div>
+        {% endif %}
+        {% if log.pagy.pages > 1 %}
+          <div class="flex my-4 justify-center md:justify-between">
+            <div class="hidden md:block text-sm">
+              {{ log.pagy.from }}-{{ log.pagy.to }} events
+            </div>
+            <div class="flex items-center space-x-1.5">
+              <div class="join">
+                {% if log.pagy.previous_url %}
+                  <a class="join-item btn min-h-full h-10" href="{{ log.pagy.previous_url }}">«</a>
+                {% else %}
+                  <span class="join-item btn btn-disabled !bg-base-200 min-h-full h-10">«</span>
+                {% endif %}
+                <span class="join-item btn font-medium uppercase min-h-full h-10">
+                  Page {{ log.pagy.page }}
+                </span>
+                {% if log.pagy.next_url %}
+                  <a class="join-item btn min-h-full h-10" href="{{ log.pagy.next_url }}">»</a>
+                {% else %}
+                  <span class="join-item btn btn-disabled !bg-base-200 min-h-full h-10">»</span>
+                {% endif %}
+              </div>
+            </div>
+          </div>
+        {% endif %}
+      </div>
+    {% elif example %}
+      <div class="space-y-4 mt-4">
+        <div class="collapse collapse-open bg-base-200 px-1">
+          <div class="p-4 text-xl font-medium">
+            <div class="flex flex-col gap-2 md:flex-row md:justify-between md:items-center md:h-8">
+              <span>
+                {{ t('submission_example_payload') }}
+              </span>
+              {% if example.test %}
+                <form class="button_to" method="post" action="/settings/webhooks/{{ webhook.id }}/resend"><button class="btn btn-neutral btn-outline btn-sm" type="submit">{{ buttons.button_title(title='Test Webhook', disabled_with=t('sending'), icon_disabled=svg_icon('loader', class='w-4 h-4 animate-spin')) }}
+</button><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" /></form>
+              {% endif %}
+            </div>
+          </div>
+          <div class="collapse-content" style="display: inherit">
+            <div class="mockup-code overflow-hidden relative">
+              <span class="top-0 right-0 absolute">
+                {% with text=example.code.text, class='btn btn-ghost text-white', icon='copy', icon_class='w-6 h-6 text-white', copy_title=t('copy'), copied_title=t('copied') %}{% include "shared/_clipboard_copy.html" %}{% endwith %}
+              </span>
+              <pre><code class="overflow-hidden w-full">{{ example.code.html | safe }}</code></pre>
+            </div>
+          </div>
+        </div>
+      </div>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
