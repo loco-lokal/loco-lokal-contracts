@@ -134,6 +134,7 @@ cd rust/scripts/parity
 ./settings.py                                        # account and personal settings, configs, certificates, signatures (seeds its own accounts)
 ./users.py                                           # users, invitations, reset emails, profile, two-factor setup, test mode, SSO/SMS (seeds its own accounts)
 ./integrations.py                                    # API token, webhooks and their events, email SMTP, storage, search reindex, timestamp server, signature verification (seeds its own accounts)
+./mcp.py                                             # MCP server /mcp (protocol, tools, rows, webhooks, emails) and /settings/mcp (seeds its own accounts)
 ```
 
 `documents.py` uses the user and the PDFs of `uploads.py` (with `documents_seed.rb`'s files) and needs Pillow and poppler (`pdftoppm`, `pdftotext`). `DOCUMENTS_KEEP=1` keeps the templates it creates.
@@ -250,7 +251,7 @@ AcroForm field detection (issue #10, `loco_pdf::upload`) gives the same fields a
 - Links: `http(s)` URIs only, with the 250-link limit checked before each page, as in Rails (so a page can take the count past 250).
 - Rails' `PDFium` build reads checkbox and radio states and export values through its own "raw" functions; the Rust server loads the page's form view so that the standard functions return the same values.
 
-`uploads.py` compares these through uploads and added documents, including the HexaPDF fixtures for each branch and, with `UPLOADS_EXTRA_PDFS`, real forms (IRS W-9, W-4, W-8BEN, 1040, 4506-T, SS-4, 8822, GSA SF1449, OPM SF2809 matched). `crates/pdf/tests/upload.rs` checks the fixtures against Rails' stored JSON, float digits included. Replacing documents with `clone_and_replace` uses it too (see below); MCP's `create_template` is ported with its endpoint (#21).
+`uploads.py` compares these through uploads and added documents, including the HexaPDF fixtures for each branch and, with `UPLOADS_EXTRA_PDFS`, real forms (IRS W-9, W-4, W-8BEN, 1040, 4506-T, SS-4, 8822, GSA SF1449, OPM SF2809 matched). `crates/pdf/tests/upload.rs` checks the fixtures against Rails' stored JSON, float digits included. Replacing documents with `clone_and_replace` uses it too (see below); MCP's `create_template` creates empty templates only (#21).
 
 Preview pages of PDFs come out pixel for pixel as in Rails, although the two `PDFium` builds differ. Rails' build reads checkbox and radio states through its own "raw" functions; the Rust server loads the page's form view instead, so the standard functions see them too. Previews of uploaded images differ slightly (mean difference below 0.3 of 255), because `image`'s filters replace libvips' resize, so their palettes can have a few more or fewer colors. The PNG compression differs as well, so preview byte sizes and checksums are not the same as Rails'.
 
@@ -378,6 +379,16 @@ Integration settings (issue #20, `settings/api_tokens.rs`, `settings/webhooks.rs
 
 These integration branches answer 422: the pages and modals in the Hotwire Native apps; SMTP settings whose test email fails (Rails shows the `Net::SMTP` error; the settings are saved first, as in Rails); timestamp server URLs that are not `http(s)` URLs with a host; and the `/verify_pdf_signature` cases `/api/tools/verify` does not support (timestamp signatures, revisions ending in `%%EOF` after the last signature, custom and `CERTS`/`TRUSTED_CERTS` certificates).
 
+The MCP server and its settings (issue #21, `mcp.rs`, `settings/mcp.rs`):
+
+- `GET`/`POST /mcp` (`McpController`, `Mcp::ProtocolController`): JSON-RPC with an MCP token (`Authorization: Bearer`, an active token of an active user) for accounts with `enable_mcp` on, with Rails' 401 and 403 bodies. Blank bodies, `initialize` (with `Docuseal.version`), `notifications/initialized`, `ping`, `tools/list` (`McpController::TOOLS` verbatim, `mcp_tools.json`), unknown methods and tools, and parse errors answer as Rails does. Bodies are read as the `json` gem reads them (with `/* */` and `//` comments, `-0` as 0); responses are written as `render json:` does in Rails 8.1, which escapes nothing, while the tools' text is `to_json`, which escapes `<`, `>` and `&` but not U+2028 and U+2029. Malformed params that make Rails fail answer 500 as there. `/mcp` needs no CSRF token.
+- The tools: `search_templates` and `search_documents` (`Templates.search` and `Submissions.search` with `search_template: true`, full-text or plain, the limits as `to_i` reads them, `build_status` without `completed`, the submitters in their physical row order, as the unordered preload returns them); `load_template` (the account's templates, ids cast as Active Record casts them); `create_template` without a URL (an empty template from MCP with the `template.created` webhook and the reindex); `send_documents` (`Submissions.create_from_submitters` with source `mcp`, the prefilled read-only fields, the template's submitters order or `random`, the `submission.created` webhooks, the invitations and the reindex; `CreateFromSubmitters` errors as tool errors).
+- `/settings/mcp` (`McpSettingsController`): the token list (prefixes, creation times in the account's time zone and locale), the `enable_mcp` toggle, the new token modal (as a page or in a Turbo frame), `POST` (the page that shows the token once, with the client configuration highlighted as Rouge's `base16.dark` JSON does; a blank name fails `NOT NULL` after `strip_attributes`, as in Rails) and `DELETE /settings/mcp/:id` (archives the user's own tokens; others get CanCan's alert).
+
+`mcp.py` covers these. It seeds its own accounts over SQL and, with one `rails runner`, the search entries and a webhook URL. It compares each protocol request exactly, the read tools, and the write tools (each runs on Rails, the new rows are removed, then it runs on the Rust server: responses, stored rows, search entries, webhooks and Mailpit messages), then the settings pages and writes with the flash and the stored tokens.
+
+These MCP branches answer 422: `create_template` with a `url` (downloading and uploading the file); tool arguments given as a string, template ids given as arrays or non-empty objects, and submitter fields that are not objects (Ruby indexes into them in ways that are not worth reproducing); integer literals beyond 64 bits anywhere in a request (`serde_json` would read them as floats); request bodies that are not UTF-8; a `submitters_order` preference that is not a string; templates with dynamic documents; and the MCP settings pages in the Hotwire Native apps.
+
 These parts return 422 ("not supported yet") or are still missing:
 
 - Field detection with a model other than the v2 one (without an `orig_target_sizes` input), and image documents whose first preview is a JPEG, a grayscale PNG or a 16-bit PNG.
@@ -398,7 +409,7 @@ These parts return 422 ("not supported yet") or are still missing:
 - Expiration jobs (Phase 7).
 - Extracting email assets from message bodies of 2 KB or more.
 - Uploading Word documents (Rails converts them with the closed-source `WordCraft` gem), ZIP archives, and documents from a URL (`/templates_upload/new`, `params[:url]`) answer 422.
-- The template builder itself (`/templates/:id/edit`, where uploads redirect) and MCP's `create_template`.
+- The template builder itself (`/templates/:id/edit`, where uploads redirect).
 - Cropping photographed pages (`GET` and `POST /templates/:id/documents_crop`, `Templates::CreateDocumentCrop`): Rails finds the corners, warps, turns and dewarps with Leptonica, and resizes and decodes with libvips. Both answer 422 once the template and the document are found.
 - `GET /templates/:id/documents` with dynamic documents, and `clone_and_replace` of templates with dynamic documents, answer 422.
 - `/templates/:id/archived` (`TemplatesArchivedSubmissionsController`) answers 422 once the template is found and authorized. It is a variant of the template page (`TemplatesController#show`, with `templates/_title`, `templates/_submission` and the submission filters), which is not ported yet.

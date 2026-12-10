@@ -5,13 +5,14 @@
 //! `EncryptedUserConfigsController`, the users (`UsersController`,
 //! `UsersSendResetPasswordController`), the profile (`ProfileController`,
 //! `MfaSetupController`), test mode (`TestingAccountsController`) and the SSO and SMS
-//! placeholders.
+//! placeholders, and the MCP tokens (`McpSettingsController`).
 
 pub mod account;
 pub mod api_tokens;
 pub mod configs;
 pub mod esign;
 pub mod integrations;
+pub mod mcp;
 pub mod notifications;
 pub mod personalization;
 pub mod profile;
@@ -195,6 +196,9 @@ pub fn router() -> Router<AppState> {
         )
         .route("/timestamp_server", post(integrations::timestamp_create))
         .route("/verify_pdf_signature", post(integrations::verify))
+        .route("/settings/mcp", get(mcp::index).post(mcp::create))
+        .route("/settings/mcp/new", get(mcp::new))
+        .route("/settings/mcp/{id}", delete(mcp::destroy))
 }
 
 fn env_present(key: &str) -> bool {
@@ -203,7 +207,7 @@ fn env_present(key: &str) -> bool {
 
 /// `Docuseal.version`: `.version` in the app root, else the first line of
 /// `public/version`.
-fn version(state: &AppState) -> Option<String> {
+pub(crate) fn version(state: &AppState) -> Option<String> {
     let root = &state.config.app_root;
     if let Ok(text) = std::fs::read_to_string(root.join(".version")) {
         return Some(text.trim().to_owned());

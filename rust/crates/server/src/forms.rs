@@ -23,10 +23,14 @@ use crate::{errors::AppError, session::Session, state::AppState};
 pub const MAX_FORM_BYTES: usize = 10 * 1024 * 1024;
 
 /// Paths without CSRF protection: `ActionController::API` controllers (`/api` and the
-/// signing form's `view`, `click_email`, `upload` and `prefill_attachments` endpoints) and
-/// `SendSubmissionEmailController`.
+/// signing form's `view`, `click_email`, `upload` and `prefill_attachments` endpoints),
+/// `SendSubmissionEmailController` and `McpController` (`ActionController::Metal`).
 fn csrf_exempt(path: &str) -> bool {
-    if path == "/api" || path.starts_with("/api/") || path == "/send_submission_email" {
+    if path == "/api"
+        || path.starts_with("/api/")
+        || path == "/send_submission_email"
+        || path == "/mcp"
+    {
         return true;
     }
     path.strip_prefix("/s/")

@@ -15,6 +15,7 @@ pub mod l10n;
 pub mod locale;
 pub mod mail;
 pub mod markdown;
+pub mod mcp;
 pub mod otp;
 pub mod page;
 pub mod purge;

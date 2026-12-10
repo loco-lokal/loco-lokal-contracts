@@ -118,6 +118,11 @@ fn unrouted_wants_json(path: &str, headers: &HeaderMap) -> bool {
 }
 
 fn wants_json(path: &str, headers: &HeaderMap) -> bool {
+    // `McpController` is not an API controller: its errors take their format from the
+    // request alone.
+    if path == "/mcp" {
+        return unrouted_wants_json(path, headers);
+    }
     path.starts_with("/api/")
         || std::path::Path::new(path)
             .extension()

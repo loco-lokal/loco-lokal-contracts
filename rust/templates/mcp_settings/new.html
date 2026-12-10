@@ -1,0 +1,21 @@
+{#- Port of app/views/mcp_settings/new.html.erb outside the Hotwire Native apps. `layout`
+    is the application layout or turbo-rails' frame layout. -#}
+{% extends layout %}
+{% import "shared/_turbo_modal.html" as modal %}
+{% import "shared/_button_title.html" as buttons %}
+{% block content %}
+{% call modal.turbo_modal(t('new_token')) %}
+  <form data-turbo-frame="_top" class="new_mcp_token" id="new_mcp_token" autocomplete="off" action="/settings/mcp" accept-charset="UTF-8" method="post"><input type="hidden" name="authenticity_token" value="{{ csrf_token }}" />
+    <div class="space-y-4">
+      <div class="w-full">
+        <label class="label" for="mcp_token_name">{{ t('name') }}</label>
+        <input required="required" class="base-input w-full" dir="auto" type="text" name="mcp_token[name]" id="mcp_token_name" />
+      </div>
+      <div class="form-control pt-2">
+        <button name="button" type="submit" class="base-button">{{ buttons.button_title(title=t('submit'), disabled_with=t('submitting')) }}
+</button>
+      </div>
+    </div>
+</form>
+{% endcall %}
+{% endblock %}
