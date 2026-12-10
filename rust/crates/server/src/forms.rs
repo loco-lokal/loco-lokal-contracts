@@ -27,12 +27,13 @@ pub const MAX_FORM_BYTES: usize = 10 * 1024 * 1024;
 
 /// Paths without CSRF protection: `ActionController::API` controllers (`/api` and the
 /// signing form's `view`, `click_email`, `upload` and `prefill_attachments` endpoints) and
-/// `SendSubmissionEmailController`, and the enterprise paths (unrouted in Rails).
-fn csrf_exempt(path: &str) -> bool {
+/// `SendSubmissionEmailController`, and POST to the enterprise paths (unrouted in Rails;
+/// the other methods reach `show`, `update` and `destroy`, which Rails checks).
+fn csrf_exempt(method: &Method, path: &str) -> bool {
     if path == "/api"
         || path.starts_with("/api/")
         || path == "/send_submission_email"
-        || crate::routes::ENTERPRISE_PATHS.contains(&path)
+        || (*method == Method::POST && crate::routes::ENTERPRISE_PATHS.contains(&path))
     {
         return true;
     }
@@ -134,7 +135,7 @@ pub async fn csrf_layer(State(state): State<AppState>, request: Request, next: N
     if matches!(
         *request.method(),
         Method::GET | Method::HEAD | Method::OPTIONS
-    ) || csrf_exempt(request.uri().path())
+    ) || csrf_exempt(request.method(), request.uri().path())
     {
         return next.run(request).await;
     }
@@ -270,5 +271,18 @@ mod tests {
         assert_eq!(override_method("PATCH"), Some(Method::PATCH));
         assert_eq!(override_method("get"), Some(Method::GET));
         assert_eq!(override_method("bogus"), None);
+    }
+
+    #[test]
+    fn exempts_only_post_to_enterprise_paths() {
+        assert!(csrf_exempt(&Method::POST, "/templates/html"));
+        assert!(csrf_exempt(&Method::POST, "/submissions/pdf"));
+        for method in [Method::PUT, Method::PATCH, Method::DELETE] {
+            assert!(!csrf_exempt(&method, "/templates/html"));
+            assert!(!csrf_exempt(&method, "/submissions/html"));
+        }
+        assert!(!csrf_exempt(&Method::POST, "/templates"));
+        assert!(csrf_exempt(&Method::DELETE, "/api/templates/html"));
+        assert!(csrf_exempt(&Method::POST, "/s/abc/view"));
     }
 }
