@@ -165,7 +165,7 @@ def main():
     test_sessions = {"rails": Session(RAILS, test_email, PASSWORD), "rust": Session(RUST, test_email, PASSWORD)}
     gets("testing account (shared inline)", test_sessions, ["/", "/?q=one", "/?q=dash", "/?q=zzz"])
     test_user = int(dashboard_seed.scalar(f"SELECT id FROM users WHERE email = {quote(test_email)}"))
-    test_default = dashboard_seed.folder(child, test_user, "Default")
+    test_default = dashboard_seed.default_folder(child, test_user)
     dashboard_seed.template(child, test_user, test_default, "Dash Testing Own", "2025-06-01 10:00:00")
     gets("testing account (shared folder)", test_sessions, ["/", "/?q=dash"])
     for i in range(9):

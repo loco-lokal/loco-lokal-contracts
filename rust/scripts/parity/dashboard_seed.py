@@ -76,6 +76,16 @@ def folder(account_id, author_id, name, parent=None, at="2025-01-01 10:00:00"):
         f"VALUES ({quote(name)}, {author_id}, {account_id}, {parent or 'NULL'}, '{at}', '{at}') RETURNING id"))
 
 
+def default_folder(account_id, author_id):
+    """The account's "Default" folder, created only if neither server has created it yet.
+
+    Rails reads `has_one :default_template_folder` without an order, so with two "Default"
+    folders it may pick either one, while Rust picks the lowest id."""
+    found = scalar(f"SELECT id FROM template_folders WHERE account_id = {account_id} AND name = 'Default' "
+                   "ORDER BY id LIMIT 1")
+    return int(found) if found else folder(account_id, author_id, "Default")
+
+
 def template(account_id, author_id, folder_id, name, at, parties=DOUBLE, archived=False):
     return int(scalar(
         "INSERT INTO templates (slug, name, schema, fields, submitters, author_id, account_id, created_at, "
