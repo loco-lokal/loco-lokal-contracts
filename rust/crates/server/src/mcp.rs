@@ -18,6 +18,7 @@ use loco_db::{
     templates::{self, Page, Template, TemplateFilter},
     users,
 };
+use loco_rails_compat::json::{self, Escape};
 use serde_json::{Map, Value, json};
 use sha2::{Digest, Sha256};
 
@@ -43,61 +44,18 @@ fn tools() -> &'static Value {
 
 // -- JSON -------------------------------------------------------------------------------
 
-/// `JSON.generate` (json 2.21): what `render json:` writes in Rails 8.1, which no longer
-/// escapes HTML entities. With `html`, `<`, `>` and `&` are escaped as
-/// `ActiveSupport::JSON.encode` (`to_json`) does; U+2028 and U+2029 are not
-/// (`escape_js_separators_in_json` is off in the 8.1 defaults).
+/// `render json:` in Rails 8.1 escapes nothing; the tools' text is `to_json`, which escapes
+/// `<`, `>` and `&` but not U+2028 and U+2029 (`escape_js_separators_in_json` is off in
+/// the 8.1 defaults).
 fn generate(value: &Value, html: bool) -> String {
-    fn write(out: &mut String, value: &Value, html: bool) {
-        match value {
-            Value::Number(n) if n.is_f64() => {
-                out.push_str(&loco_rails_compat::json::float(
-                    n.as_f64().unwrap_or_default(),
-                ));
-            }
-            Value::String(s) => {
-                let quoted = Value::String(s.clone()).to_string();
-                if html {
-                    for c in quoted.chars() {
-                        match c {
-                            '<' => out.push_str("\\u003c"),
-                            '>' => out.push_str("\\u003e"),
-                            '&' => out.push_str("\\u0026"),
-                            c => out.push(c),
-                        }
-                    }
-                } else {
-                    out.push_str(&quoted);
-                }
-            }
-            Value::Array(items) => {
-                out.push('[');
-                for (i, item) in items.iter().enumerate() {
-                    if i > 0 {
-                        out.push(',');
-                    }
-                    write(out, item, html);
-                }
-                out.push(']');
-            }
-            Value::Object(map) => {
-                out.push('{');
-                for (i, (key, item)) in map.iter().enumerate() {
-                    if i > 0 {
-                        out.push(',');
-                    }
-                    write(out, &Value::String(key.clone()), html);
-                    out.push(':');
-                    write(out, item, html);
-                }
-                out.push('}');
-            }
-            other => out.push_str(&other.to_string()),
-        }
-    }
-    let mut out = String::new();
-    write(&mut out, value, html);
-    out
+    json::generate_escaped(
+        value,
+        if html {
+            Escape::HtmlEntities
+        } else {
+            Escape::None
+        },
+    )
 }
 
 fn render_json(status: StatusCode, value: &Value) -> Response {

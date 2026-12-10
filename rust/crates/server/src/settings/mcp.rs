@@ -19,7 +19,7 @@ use crate::{
     api::{self, Params, templates::cast_string},
     auth::{Auth, RequireAuth},
     errors::AppError,
-    l10n,
+    highlight, l10n,
     session::Session,
     signing::actions::redirect_to,
     state::AppState,
@@ -33,61 +33,6 @@ const TOKEN_LENGTH: usize = 43;
 struct NewToken {
     id: i64,
     token: String,
-}
-
-/// `HighlightCode.call(text, 'JSON', theme: 'base16.dark')`: Rouge's JSON lexer and
-/// inline HTML formatter, with the theme's background removed. Keys and whitespace keep
-/// the `;` left behind by that removal.
-fn highlight_json(text: &str) -> String {
-    fn escape(text: &str) -> String {
-        text.replace('&', "&amp;")
-            .replace('<', "&lt;")
-            .replace('>', "&gt;")
-    }
-    const PUNCTUATION: &str = "<span style=\"color: #d8d8d8\">";
-    const TEXT: &str = "<span style=\"color: #d8d8d8;\">";
-    const STRING: &str = "<span style=\"color: #a1b56c\">";
-    let mut out = String::new();
-    let chars: Vec<char> = text.chars().collect();
-    let mut i = 0;
-    while i < chars.len() {
-        let c = chars[i];
-        if c.is_whitespace() {
-            let start = i;
-            while i < chars.len() && chars[i].is_whitespace() {
-                i += 1;
-            }
-            let ws: String = chars[start..i].iter().collect();
-            out.push_str(TEXT);
-            out.push_str(&ws);
-            out.push_str("</span>");
-        } else if c == '"' {
-            let start = i;
-            i += 1;
-            while i < chars.len() && chars[i] != '"' {
-                if chars[i] == '\\' {
-                    i += 1;
-                }
-                i += 1;
-            }
-            i = (i + 1).min(chars.len());
-            let string: String = chars[start..i].iter().collect();
-            // A key (`Name::Tag`) when a colon follows.
-            let key = chars[i..]
-                .iter()
-                .find(|c| !c.is_whitespace())
-                .is_some_and(|c| *c == ':');
-            out.push_str(if key { TEXT } else { STRING });
-            out.push_str(&escape(&string));
-            out.push_str("</span>");
-        } else {
-            out.push_str(PUNCTUATION);
-            out.push_str(&escape(&c.to_string()));
-            out.push_str("</span>");
-            i += 1;
-        }
-    }
-    out
 }
 
 /// `GET /settings/mcp`.
@@ -131,7 +76,7 @@ async fn render_index(
         .collect();
     let new_token = new_token.map(|t| {
         // `JSON.pretty_generate` of the client configuration.
-        let config = serde_json::to_string_pretty(&json!({
+        let config = loco_rails_compat::json::pretty_generate(&json!({
             "mcpServers": {
                 "docuseal": {
                     "type": "http",
@@ -139,12 +84,11 @@ async fn render_index(
                     "headers": { "Authorization": format!("Bearer {}", t.token) },
                 },
             },
-        }))
-        .unwrap_or_default();
+        }));
         json!({
             "id": t.id,
             "token": t.token,
-            "config_html": highlight_json(&config),
+            "config_html": highlight::json(&config),
             "config": config,
         })
     });
@@ -246,21 +190,4 @@ pub async fn destroy(
     let locale = crate::locale::app_locale(&state, Some(&auth), None);
     session.flash_notice(state.views.t(&locale, "mcp_token_has_been_removed", &[]));
     Ok(redirect_back(&state, &headers, "/settings/mcp"))
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    fn highlights_json_as_rouge_does() {
-        let html = highlight_json("{\n  \"a\": \"b<\"\n}");
-        assert_eq!(
-            html,
-            "<span style=\"color: #d8d8d8\">{</span><span style=\"color: #d8d8d8;\">\n  </span>\
-             <span style=\"color: #d8d8d8;\">\"a\"</span><span style=\"color: #d8d8d8\">:</span>\
-             <span style=\"color: #d8d8d8;\"> </span><span style=\"color: #a1b56c\">\"b&lt;\"</span>\
-             <span style=\"color: #d8d8d8;\">\n</span><span style=\"color: #d8d8d8\">}</span>"
-        );
-    }
 }
