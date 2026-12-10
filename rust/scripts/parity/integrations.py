@@ -445,6 +445,10 @@ def webhook_id_of(account_id, offset=0):
 
 def webhook_pages(sessions, ids, account_id, other_account_id, template_id, submission_id, submitter_id):
     reset_account(ids["u"], account_id)
+    # The "pages" section leaves the same flash in both sessions (`/testing_api_settings`); only the
+    # Rails session makes the next requests, so read it in both.
+    for session in sessions.values():
+        flash_text(session)
     rails = sessions["rails"]
     # One webhook without events: the example payload, without the test button.
     create_webhook(rails, "https://example.com/hook?a=1&b=<2>")
@@ -543,7 +547,10 @@ def captured_hooks(capture, secret_of, count=1):
         out.append({
             "path": request["path"], "content_type": headers.get("content-type"),
             "user_agent": headers.get("user-agent"), "x_token": headers.get("x-token"),
-            "signature": "valid" if valid else signature, "body": json.loads(normalize(json.dumps(parsed))),
+            "signature": "valid" if valid else signature,
+            # Signed file URLs expire a fixed time after the payload is built, so they differ by the
+            # seconds between the two runs (as `builder.scrub_hooks` does for webhooks.py).
+            "body": json.loads(builder.FILE_URL.sub("/file/SIGNED/", normalize(json.dumps(parsed)))),
         })
     return out
 
@@ -727,6 +734,8 @@ def storage_writes(sessions, ids):
         write("POST /settings/storage without value", sessions, ids,
               lambda s: s.form("POST", "/settings/storage", [("encrypted_config[selected]", "disk")]), body="status",
               flash=False, content_type=False)
+        # The `after` hooks above saved disk again in the Rails session; read that flash.
+        flash_text(sessions["rails"])
         sessions["rust"].form("POST", "/settings/storage", aws)
         flash_text(sessions["rust"])
         pages("saved storage settings (AWS)", sessions, ["/settings/storage"])
