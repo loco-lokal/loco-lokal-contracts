@@ -189,3 +189,43 @@ async fn preview_pages_of_unknown_slugs_are_not_found(db: PgPool) {
         assert_eq!(get(&app, uri, None).await.0, StatusCode::NOT_FOUND, "{uri}");
     }
 }
+
+#[sqlx::test(
+    migrations = false,
+    fixtures(path = "../../../schema", scripts("baseline"))
+)]
+async fn embed_scripts_serve_the_placeholder(db: PgPool) {
+    let app = app(db).await;
+    for uri in ["/js/form.js", "/js/builder", "/js/form.js/"] {
+        let (status, content_type, body) = get(&app, uri, None).await;
+        assert_eq!(status, StatusCode::OK, "{uri}");
+        assert_eq!(content_type, "application/javascript");
+        assert_eq!(body, loco_server::routes::embed_scripts::DUMMY_SCRIPT);
+    }
+    for uri in ["/js/form.min.js", "/js/form.", "/js/a/b.js"] {
+        assert_eq!(get(&app, uri, None).await.0, StatusCode::NOT_FOUND, "{uri}");
+    }
+
+    let response = app
+        .clone()
+        .oneshot(Request::get("/js/form.js").body(Body::empty()).unwrap())
+        .await
+        .unwrap();
+    let etag = response.headers()[header::ETAG].clone();
+    assert_eq!(
+        response.headers()[header::CACHE_CONTROL],
+        "max-age=0, private, must-revalidate"
+    );
+    let response = app
+        .clone()
+        .oneshot(
+            Request::get("/js/form.js")
+                .header(header::IF_NONE_MATCH, etag)
+                .body(Body::empty())
+                .unwrap(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(response.status(), StatusCode::NOT_MODIFIED);
+    assert!(response.headers().get(header::CONTENT_TYPE).is_none());
+}

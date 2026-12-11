@@ -1,6 +1,7 @@
 //! Route handlers, grouped like the Rails controllers they port.
 
 pub mod dashboard;
+pub mod embed_scripts;
 pub mod passwords;
 pub mod sessions;
 pub mod setup;
@@ -81,6 +82,9 @@ async fn enterprise_feature() -> axum::response::Response {
 pub fn router() -> Router<AppState> {
     Router::new()
         .route("/", get(dashboard::index))
+        // Rails drops a trailing slash before routing.
+        .route("/js/{filename}", get(embed_scripts::show))
+        .route("/js/{filename}/", get(embed_scripts::show))
         .route("/setup", get(setup::index).post(setup::create))
         .route("/sign_in", get(sessions::new).post(sessions::create))
         .route("/sign_out", axum::routing::delete(sessions::destroy))

@@ -134,6 +134,7 @@ cd rust/scripts/parity
 ./settings.py                                        # account and personal settings, configs, certificates, signatures (seeds its own accounts)
 ./users.py                                           # users, invitations, reset emails, profile, two-factor setup, test mode, SSO/SMS (seeds its own accounts)
 ./integrations.py                                    # API token, webhooks and their events, email SMTP, storage, search reindex, timestamp server, signature verification (seeds its own accounts)
+./embed_scripts.py                                   # /js/:filename: the placeholder script, route matching, ETag and 304 (needs no seed)
 ```
 
 `documents.py` uses the user and the PDFs of `uploads.py` (with `documents_seed.rb`'s files) and needs Pillow and poppler (`pdftoppm`, `pdftotext`). `DOCUMENTS_KEEP=1` keeps the templates it creates.
@@ -377,6 +378,8 @@ Integration settings (issue #20, `settings/api_tokens.rs`, `settings/webhooks.rs
 `integrations.py` covers these. It seeds its own accounts over SQL (and through Rails for encrypted rows); each write runs on Rails, the database is put back, and the same request runs on the Rust server. It compares the pages (en-US, de-DE, en-GB, as pages and in Turbo frames), the responses, the flash, the stored rows (encrypted columns decrypted), the requests a capture server receives (test webhooks, resent events, timestamp requests, with the signatures checked) and the Mailpit messages. `python3 integrations.py api webhooks …` runs only some sections (`pages`, `webhook_pages`, `api`, `webhooks`, `email`, `storage`, `reindex`, `timestamp`, `verify`, `native`). The storage check switches Rails to the saved services for a moment and back to disk.
 
 These integration branches answer 422: the pages and modals in the Hotwire Native apps; SMTP settings whose test email fails (Rails shows the `Net::SMTP` error; the settings are saved first, as in Rails); timestamp server URLs that are not `http(s)` URLs with a host; and the `/verify_pdf_signature` cases `/api/tools/verify` does not support (timestamp signatures, revisions ending in `%%EOF` after the last signature, custom and `CERTS`/`TRUSTED_CERTS` certificates).
+
+Embed scripts (issue #22, `routes/embed_scripts.rs`): `GET /js/:filename` (`EmbedScriptsController`). This edition has no embedded components, so Rails answers every file name with the same placeholder script, which defines `docuseal-builder` and `docuseal-form` elements saying they are not available; the Rust server serves the same script as `application/javascript`. The route matches as Rails' `/js/:filename(.:format)` does (one optional extension, a trailing slash allowed; other paths 404), with `Rack::ETag`'s weak ETag and `Cache-Control` and `Rack::ConditionalGet`'s 304. No branch is left unported; the real embedding components (`docuseal-builder`, `docuseal-form`) are not part of this edition in either backend. `embed_scripts.py` covers this.
 
 These parts return 422 ("not supported yet") or are still missing:
 
