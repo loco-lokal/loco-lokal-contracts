@@ -4,6 +4,7 @@ pub mod api;
 pub mod auth;
 pub mod config;
 pub mod cookies;
+pub mod csv;
 pub mod disk;
 pub mod email_variables;
 pub mod errors;
@@ -33,6 +34,7 @@ pub mod template_preview;
 pub mod templates;
 pub mod validation;
 pub mod webhooks;
+pub mod xlsx;
 
 use std::{convert::Infallible, path::Path};
 

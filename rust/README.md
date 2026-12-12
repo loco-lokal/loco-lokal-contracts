@@ -135,6 +135,7 @@ cd rust/scripts/parity
 ./users.py                                           # users, invitations, reset emails, profile, two-factor setup, test mode, SSO/SMS (seeds its own accounts)
 ./integrations.py                                    # API token, webhooks and their events, email SMTP, storage, search reindex, timestamp server, signature verification (seeds its own accounts)
 ./embed_scripts.py                                   # /js/:filename: the placeholder script, route matching, ETag and 304 (needs no seed)
+./exports.py                                         # submission exports: the modal, CSV and XLSX with each search and filter (seeds its own accounts)
 ```
 
 `documents.py` uses the user and the PDFs of `uploads.py` (with `documents_seed.rb`'s files) and needs Pillow and poppler (`pdftoppm`, `pdftotext`). `DOCUMENTS_KEEP=1` keeps the templates it creates.
@@ -380,6 +381,19 @@ Integration settings (issue #20, `settings/api_tokens.rs`, `settings/webhooks.rs
 These integration branches answer 422: the pages and modals in the Hotwire Native apps; SMTP settings whose test email fails (Rails shows the `Net::SMTP` error; the settings are saved first, as in Rails); timestamp server URLs that are not `http(s)` URLs with a host; and the `/verify_pdf_signature` cases `/api/tools/verify` does not support (timestamp signatures, revisions ending in `%%EOF` after the last signature, custom and `CERTS`/`TRUSTED_CERTS` certificates).
 
 Embed scripts (issue #22, `routes/embed_scripts.rs`): `GET /js/:filename` (`EmbedScriptsController`). This edition has no embedded components, so Rails answers every file name with the same placeholder script, which defines `docuseal-builder` and `docuseal-form` elements saying they are not available; the Rust server serves the same script as `application/javascript`. The route matches as Rails' `/js/:filename(.:format)` does (one optional extension, a trailing slash allowed; other paths 404), with `Rack::ETag`'s weak ETag and `Cache-Control` and `Rack::ConditionalGet`'s 304. No branch is left unported; the real embedding components (`docuseal-builder`, `docuseal-form`) are not part of this edition in either backend. `embed_scripts.py` covers this.
+
+Submission exports (issue #23, `submissions/export.rs`, `xlsx.rs`, `csv.rs`):
+
+- `GET /templates/:id/submissions_export/new` (`SubmissionsExportController#new`): the export modal, whose XLSX and CSV buttons pass on the search and filter parameters (`button_to`'s hidden fields, sorted by name, the path's `template_id` included).
+- `GET /templates/:id/submissions_export` with `format=csv` or `format=xlsx`, or `.csv`/`.xlsx` (`#index`, `Submissions::GenerateExportFiles`): the template's submissions in the account, active or archived (`archived=true`), with `q` (`Submissions.search` with `search_values: true`; Arel casts the term through the JSON `values` column, so the values only match when stored as a string) and `Submissions::Filter`, ordered by id. Columns are built as in Rails: per party (in the submitters' physical order, as Rails' unordered preload returns them, not by id; prefixed with the party's name when there are several) the non-blank name, email, phone, status, completion time (`Time#to_s`) and signing link, then each field (named, or numbered by type with `I18n.t("#{type}_field")`, Rails' "Translation missing" text included), with signature and image fields as file links and file fields as lists of links, then the documents of the last party to complete. The header is every column name in order of appearance; a row takes the first value of each name.
+- CSV as `CSVSafe` writes it (`'` before `- = + @ % |`, CR and tab; numbers left alone; lists and objects as Ruby's `inspect`), with Ruby's quoting. XLSX as `xlsxtream` 3.1 writes it: one worksheet named after today's date, inline strings with its XML and `_xHHHH_` escaping, numbers and booleans as typed cells, the same parts in the same order (deflated; zip timestamps differ).
+- `send_data`'s headers: `text/csv` or `application/octet-stream`, `Content-Transfer-Encoding: binary`, and `Content-Disposition` with the template name transliterated as `I18n.transliterate` does in the account's locale (rails-i18n's rules for German, French and Portuguese) for the plain `filename`.
+- Signed out: Devise's 401 for CSV (`text/csv`), XLSX (`text/html`) and JSON, the sign-in redirect otherwise. A missing template in a CSV request gets the 404 page as `text/csv`.
+- `csv.rs` now holds `CSVSafe`'s full list of formula characters, which the users CSV (`/settings/users.csv`) uses too.
+
+`exports.py` covers these. It seeds its own accounts over SQL and compares the modal (as a page and in a Turbo frame), the CSV and every part of the XLSX for each search and filter, in English and German, the headers, and the signed-out, missing and other-account responses.
+
+These export branches answer 422: formats other than CSV and XLSX (Rails answers 204 for JSON and fails with 500 without a format), the modal in the Hotwire Native apps, and template names with non-ASCII characters in Ukrainian accounts (rails-i18n transliterates those with a Proc that is not ported).
 
 These parts return 422 ("not supported yet") or are still missing:
 

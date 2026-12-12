@@ -356,6 +356,22 @@ impl SubmissionData {
             .and_then(|id| self.templates.get(&id))
     }
 
+    /// The submitter's `documents` (loaded with [`Load::documents`]).
+    #[must_use]
+    pub fn submitter_documents_of(&self, submitter_id: i64) -> &[(Attachment, Blob)] {
+        self.submitter_documents
+            .get(&submitter_id)
+            .map_or(&[], Vec::as_slice)
+    }
+
+    /// The submitter's `attachments` (loaded with [`Load::attachments`]).
+    #[must_use]
+    pub fn submitter_attachments_of(&self, submitter_id: i64) -> &[(Attachment, Blob)] {
+        self.submitter_attachments
+            .get(&submitter_id)
+            .map_or(&[], Vec::as_slice)
+    }
+
     #[must_use]
     pub fn submitters_of(&self, submission_id: i64) -> &[Submitter] {
         self.submitters

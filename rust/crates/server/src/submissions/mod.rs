@@ -1,11 +1,13 @@
 //! The signed-in submission pages: `SubmissionsController` (show, destroy, and
 //! new/create in [`new`]), `SubmissionsArchivedController`,
 //! `SubmissionsUnarchiveController`, `SubmissionsResendEmailController`,
-//! `SubmissionsDownloadController` and `SubmissionEventsController`.
+//! `SubmissionsDownloadController`, `SubmissionEventsController` and
+//! `SubmissionsExportController` (in [`export`]).
 //!
 //! `SubmissionsDebugController` (`/submissions/:slug/debug`) is routed only in
 //! development, so its path answers 404 on both servers.
 
+pub mod export;
 pub mod new;
 
 use axum::{
@@ -45,6 +47,22 @@ pub fn router() -> Router<AppState> {
         .route("/submissions/{id}/resend_email", post(resend_email))
         .route("/templates/{template_id}/submissions/new", get(new::new))
         .route("/templates/{template_id}/submissions", post(new::create))
+        .route(
+            "/templates/{template_id}/submissions_export",
+            get(export::index),
+        )
+        .route(
+            "/templates/{template_id}/submissions_export.csv",
+            get(export::index_csv),
+        )
+        .route(
+            "/templates/{template_id}/submissions_export.xlsx",
+            get(export::index_xlsx),
+        )
+        .route(
+            "/templates/{template_id}/submissions_export/new",
+            get(export::new),
+        )
 }
 
 /// `head status`: no body, with Rails' `text/html` content type.

@@ -67,6 +67,11 @@ pub struct ErrorPage;
 #[derive(Clone, Copy)]
 pub struct Unrouted;
 
+/// Sets the content type of the rendered error page: Rails serves its HTML error page as
+/// the requested format's type (`text/csv` for a missing record in a CSV request).
+#[derive(Clone, Copy)]
+pub struct ErrorContentType(pub &'static str);
+
 /// Middleware that replaces marked error responses with the HTML or JSON error body.
 pub async fn error_page_layer(
     State(state): State<AppState>,
@@ -86,7 +91,15 @@ pub async fn error_page_layer(
     } else {
         wants_json
     };
-    render_error(&state, response.status(), json)
+    let content_type = response.extensions().get::<ErrorContentType>().copied();
+    let mut rendered = render_error(&state, response.status(), json);
+    if let Some(ErrorContentType(content_type)) = content_type {
+        rendered.headers_mut().insert(
+            header::CONTENT_TYPE,
+            axum::http::HeaderValue::from_static(content_type),
+        );
+    }
+    rendered
 }
 
 /// `request.format` for `respond_to { json; any }`: a `.json` path, else the `Accept`
