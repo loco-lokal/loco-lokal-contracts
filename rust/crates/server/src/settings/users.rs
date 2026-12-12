@@ -489,28 +489,11 @@ fn initials(user: &User) -> String {
     }
 }
 
-/// `CSVSafe`: fields starting with a formula character get a `'` prefix.
-fn csv_safe(field: &str) -> String {
-    if field.starts_with(['-', '=', '+', '@']) {
-        format!("'{field}")
-    } else {
-        field.to_owned()
-    }
-}
-
-/// Ruby's CSV field quoting (`quote_empty: true`).
+/// A `CSVSafe` field, quoted as Ruby's CSV does; `nil` is empty.
 fn csv_field(field: Option<&str>) -> String {
-    match field {
-        None => String::new(),
-        Some(field) => {
-            let field = csv_safe(field);
-            if field.is_empty() || field.contains([',', '"', '\n', '\r']) {
-                format!("\"{}\"", field.replace('"', "\"\""))
-            } else {
-                field
-            }
-        }
-    }
+    field.map_or_else(String::new, |field| {
+        crate::csv::quote(&crate::csv::safe(field))
+    })
 }
 
 /// `Time#to_s` in UTC.

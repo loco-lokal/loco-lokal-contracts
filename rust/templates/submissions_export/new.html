@@ -1,0 +1,26 @@
+{#- Port of app/views/submissions_export/new.html.erb (outside the Hotwire Native apps).
+    `layout` is the application layout, or turbo-rails' frame layout for `Turbo-Frame`
+    requests. `export_path` is `template_submissions_export_index_path(@template)`; each
+    of `export_buttons` has the `format` and its hidden `params`, `[name, value]` pairs sorted by
+    name as `button_to`'s `to_form_params` sorts them. -#}
+{% extends layout %}
+{% import "shared/_turbo_modal.html" as modal %}
+{% block content %}
+{% call modal.turbo_modal(t('export'), close_after_submit=false) %}
+  <div class="space-y-2">
+{% for button in export_buttons %}    <form class="button_to" method="get" action="{{ export_path }}"><button data-turbo-frame="_top" type="submit">
+      <div class="flex items-center {% if button.format == 'xlsx' %}p-4 text-left{% else %}text-left p-4{% endif %} rounded-2xl border border-neutral-300 hover:cursor-pointer hover:bg-neutral hover:text-gray-300">
+        <div class="enabled">
+          {{ svg_icon('download', class='w-12 h-12 stroke-2 mr-2') }}
+        </div>
+        <div class="disabled">
+          {{ svg_icon('loader', class='w-12 h-12 stroke-2 mr-2 animate-spin') }}
+        </div>
+        <div class="flex flex-col">
+          <span class="mb-1 text-lg font-semibold">{{ button.format | upper }}</span>
+          <p class="text-sm">{% if button.format == 'xlsx' %}{{ t('primarily_opened_with_microsoft_excel_other_options_include_google_sheets_libreoffice_calc_and_openoffice_calc') }}{% else %}{{ t('can_be_opened_with_microsoft_excel_google_sheets_or_any_text_editor_like_notepad') }}{% endif %}</p>
+        </div>
+      </div>
+</button>{% for name, value in button.params %}<input type="hidden" name="{{ name }}" value="{{ value }}" />{% endfor %}</form>{% endfor %}  </div>
+{% endcall %}
+{% endblock %}

@@ -102,6 +102,92 @@ pub fn content_disposition(disposition: &str, filename: &str) -> String {
     )
 }
 
+/// `TRADITIONAL_ESCAPED_CHAR`: characters other than ASCII letters, digits, the space and
+/// ``!#$+.^_`|~-`` are percent-escaped.
+const TRADITIONAL: &AsciiSet = &NON_ALPHANUMERIC
+    .remove(b' ')
+    .remove(b'!')
+    .remove(b'#')
+    .remove(b'$')
+    .remove(b'+')
+    .remove(b'-')
+    .remove(b'.')
+    .remove(b'^')
+    .remove(b'_')
+    .remove(b'`')
+    .remove(b'|')
+    .remove(b'~');
+
+/// The `i18n.transliterate.rule`s of rails-i18n that differ from I18n's default
+/// approximations, by language (`de-DE` falls back to `de`). `uk` has a Proc rule instead.
+fn transliteration_rule(locale: &str, c: char) -> Option<&'static str> {
+    match (locale.split('-').next().unwrap_or(locale), c) {
+        ("de", 'ä') => Some("ae"),
+        ("de", 'ü') => Some("ue"),
+        ("de", 'ö') => Some("oe"),
+        ("de", 'Ä') | ("fr" | "pt", 'Æ') => Some("Ae"),
+        ("de", 'Ü') => Some("Ue"),
+        ("de", 'Ö') | ("fr", 'Œ') => Some("Oe"),
+        _ => None,
+    }
+}
+
+/// `I18n.transliterate` in `locale`: the locale's rule, then the default approximations;
+/// other non-ASCII characters become `?`. `None` for `uk`'s Proc rule (not ported).
+fn i18n_transliterate(text: &str, locale: &str) -> Option<String> {
+    if text.is_ascii() {
+        return Some(text.to_owned());
+    }
+    if locale.split('-').next() == Some("uk") {
+        return None;
+    }
+    Some(
+        text.chars()
+            .map(|c| {
+                if let Some(rule) = transliteration_rule(locale, c) {
+                    return rule.to_owned();
+                }
+                match c {
+                    'Æ' => "AE".to_owned(),
+                    'Þ' => "Th".to_owned(),
+                    'ß' => "ss".to_owned(),
+                    'ẞ' => "SS".to_owned(),
+                    'æ' => "ae".to_owned(),
+                    'þ' => "th".to_owned(),
+                    'Ĳ' => "IJ".to_owned(),
+                    'ĳ' => "ij".to_owned(),
+                    'ŉ' => "'n".to_owned(),
+                    'Ŋ' => "NG".to_owned(),
+                    'ŋ' => "ng".to_owned(),
+                    'Œ' => "OE".to_owned(),
+                    'œ' => "oe".to_owned(),
+                    c if c.is_ascii() => c.to_string(),
+                    c => {
+                        let mapped = loco_db::search::transliterate(&c.to_string());
+                        if mapped.is_ascii() {
+                            mapped
+                        } else {
+                            "?".to_owned()
+                        }
+                    }
+                }
+            })
+            .collect(),
+    )
+}
+
+/// `ActionDispatch::Http::ContentDisposition.format` as Rails 8.1's `send_data` writes it
+/// in `locale`: the plain `filename` transliterated and percent-escaped. `None` when the
+/// name needs a transliteration that is not ported.
+#[must_use]
+pub fn send_data_disposition(disposition: &str, filename: &str, locale: &str) -> Option<String> {
+    Some(format!(
+        "{disposition}; filename=\"{}\"; filename*=UTF-8''{}",
+        utf8_percent_encode(&i18n_transliterate(filename, locale)?, TRADITIONAL),
+        utf8_percent_encode(filename, RFC5987)
+    ))
+}
+
 /// `Blob#content_type_for_serving` and `#forced_disposition_for_serving`.
 fn serving(blob: &Blob) -> (String, &'static str) {
     let content_type = blob
@@ -196,6 +282,33 @@ pub async fn show(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn formats_send_data_dispositions_like_rails() {
+        // Rails 8.1's header for `send_data(…, filename: 'Export, "Two" Pärty.csv')`.
+        assert_eq!(
+            send_data_disposition("attachment", "Export, \"Two\" Pärty.csv", "en-US").as_deref(),
+            Some(
+                "attachment; filename=\"Export%2C %22Two%22 Party.csv\"; \
+                 filename*=UTF-8''Export%2C%20%22Two%22%20P%C3%A4rty.csv"
+            )
+        );
+        assert_eq!(
+            send_data_disposition("attachment", "Export Pärty.csv", "de-DE").as_deref(),
+            Some(
+                "attachment; filename=\"Export Paerty.csv\"; filename*=UTF-8''Export%20P%C3%A4rty.csv"
+            )
+        );
+        assert_eq!(
+            send_data_disposition("attachment", "Straße 日本.xlsx", "en").as_deref(),
+            Some(
+                "attachment; filename=\"Strasse %3F%3F.xlsx\"; \
+                 filename*=UTF-8''Stra%C3%9Fe%20%E6%97%A5%E6%9C%AC.xlsx"
+            )
+        );
+        assert_eq!(send_data_disposition("attachment", "Звіт.csv", "uk"), None);
+        assert!(send_data_disposition("attachment", "report.csv", "uk").is_some());
+    }
 
     #[test]
     fn formats_content_disposition_like_rails() {

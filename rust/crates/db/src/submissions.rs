@@ -143,6 +143,10 @@ pub struct SubmissionFilter<'a> {
     pub slug: Option<&'a str>,
     /// Lowercase escaped `LIKE` pattern matched against submitter email, phone and name.
     pub search_like: Option<&'a str>,
+    /// `search_values: true`: a pattern for the submitters' serialized `values` (`ILIKE`).
+    /// Arel casts the term through the JSON column, so this is the JSON string of the
+    /// `search_like` pattern, quotes included, and matches only values stored as a string.
+    pub search_values_like: Option<&'a str>,
     /// `Submissions.fulltext_search`: only these ids.
     pub ids: Option<&'a [i64]>,
     pub folder_ids: Option<&'a [i64]>,
@@ -180,7 +184,8 @@ pub async fn list(
                  AND ($3::text IS NULL OR s.slug = $3)
                  AND ($4::text IS NULL OR EXISTS (
                        SELECT 1 FROM submitters r WHERE r.submission_id = s.id
-                         AND (LOWER(r.email) LIKE $4 OR r.phone LIKE $4 OR LOWER(r.name) LIKE $4)))
+                         AND (LOWER(r.email) LIKE $4 OR r.phone LIKE $4 OR LOWER(r.name) LIKE $4
+                              OR r.values ILIKE $18)))
                  AND ($5::bigint[] IS NULL OR EXISTS (
                        SELECT 1 FROM templates t WHERE t.id = s.template_id AND t.folder_id = ANY($5)))
                  AND ($6::boolean IS NULL
@@ -237,6 +242,7 @@ pub async fn list(
         page.before,
         page.limit,
         filter.ids,
+        filter.search_values_like,
     )
     .fetch_all(db)
     .await?)
@@ -256,6 +262,21 @@ pub async fn submitters_for(
                       r.metadata AS "metadata: JsonText", r.account_id, r.declined_at,
                       r.timezone, r.template_id
                FROM submitters r WHERE r.submission_id = ANY($1) ORDER BY r.id"#,
+        submission_ids
+    )
+    .fetch_all(db)
+    .await?)
+}
+
+/// The ids of the submissions' submitters, by submission and then in their physical
+/// (`ctid`) order: the order of an unordered `has_many` preload (`WHERE submission_id
+/// IN (…)`), whether Postgres scans the table, the index or a bitmap.
+pub async fn submitter_ids_in_heap_order(
+    db: impl PgExecutor<'_>,
+    submission_ids: &[i64],
+) -> Result<Vec<i64>, DbError> {
+    Ok(sqlx::query_scalar!(
+        "SELECT id FROM submitters WHERE submission_id = ANY($1) ORDER BY submission_id, ctid",
         submission_ids
     )
     .fetch_all(db)

@@ -5,7 +5,7 @@ use axum::{
     http::{HeaderMap, StatusCode},
     response::Response,
 };
-use chrono::{DateTime, Utc};
+use chrono::{DateTime, NaiveDateTime, Utc};
 use loco_db::{
     search,
     submissions::{self, Submission, SubmissionFilter, SubmissionUpdate, Submitter},
@@ -101,6 +101,106 @@ fn parse_date(params: &Params, key: &str, auth: &Auth) -> Option<DateTime<Utc>> 
         .and_then(|v| parse_in_zone(&v, account_zone(&auth.account.timezone)))
 }
 
+/// `Submissions.search(current_user, submissions, params[:q])` and the
+/// `Submissions::Filter` parameters other than `template_id`, owned so that a
+/// [`SubmissionFilter`] can borrow them.
+#[derive(Debug, Default)]
+pub(crate) struct FilterParams {
+    /// `folder`: the folders with that full name and their subfolders.
+    pub folder_ids: Option<Vec<i64>>,
+    /// `author`: `-1` when no user of the account has that email.
+    pub created_by_user_id: Option<i64>,
+    /// `q` without full-text search.
+    pub search_like: Option<String>,
+    /// `q` with full-text search: the matching submissions.
+    pub search_ids: Option<Vec<i64>>,
+    /// `search_values: true`: the plain search also matches the submitters' values, by
+    /// `search_values_like` (the JSON string of `search_like`, as Arel casts the term).
+    pub search_values_like: Option<String>,
+    pub status: Option<String>,
+    pub created_at_from: Option<NaiveDateTime>,
+    pub created_at_to: Option<NaiveDateTime>,
+    pub completed_at_from: Option<NaiveDateTime>,
+    pub completed_at_to: Option<NaiveDateTime>,
+}
+
+impl FilterParams {
+    pub(crate) async fn load(
+        state: &AppState,
+        auth: &Auth,
+        params: &Params,
+    ) -> Result<Self, AppError> {
+        let account_id = auth.account.id;
+        let tz = account_zone(&auth.account.timezone);
+
+        let folder_ids = match params.str("folder") {
+            Some(name) => {
+                let mut ids =
+                    templates::filter_folders_by_full_name(&state.db, account_id, &name).await?;
+                ids.extend(templates::subfolder_ids(&state.db, &ids).await?);
+                Some(ids)
+            }
+            None => None,
+        };
+        let created_by_user_id = match params.str("author") {
+            Some(email) => Some(
+                users::find_id_in_account_by_email(&state.db, account_id, &email)
+                    .await?
+                    .unwrap_or(-1),
+            ),
+            None => None,
+        };
+        let (search_like, search_ids) = match params.str("q") {
+            None => (None, None),
+            Some(q) if search::enabled(&state.db).await? => (
+                None,
+                Some(search::matching_submission_ids(&state.db, account_id, &q).await?),
+            ),
+            Some(q) => (Some(like_pattern(&q)), None),
+        };
+        Ok(Self {
+            folder_ids,
+            created_by_user_id,
+            search_like,
+            search_ids,
+            search_values_like: None,
+            status: params.str("status"),
+            created_at_from: parse_date(params, "created_at_from", auth).map(|t| t.naive_utc()),
+            created_at_to: parse_date(params, "created_at_to", auth)
+                .map(|t| end_of_day(t, tz).naive_utc()),
+            completed_at_from: parse_date(params, "completed_at_from", auth).map(|t| t.naive_utc()),
+            completed_at_to: parse_date(params, "completed_at_to", auth)
+                .map(|t| end_of_day(t, tz).naive_utc()),
+        })
+    }
+
+    /// `Submissions.search(…, search_values: true)`.
+    pub(crate) fn search_values(&mut self) {
+        self.search_values_like = self
+            .search_like
+            .as_ref()
+            .map(|like| loco_rails_compat::json::generate(&Value::String(like.clone())));
+    }
+
+    /// The filter of these parameters, in the account.
+    pub(crate) fn filter(&self, account_id: i64) -> SubmissionFilter<'_> {
+        SubmissionFilter {
+            account_id,
+            search_like: self.search_like.as_deref(),
+            search_values_like: self.search_values_like.as_deref(),
+            ids: self.search_ids.as_deref(),
+            folder_ids: self.folder_ids.as_deref(),
+            created_by_user_id: self.created_by_user_id,
+            status: self.status.as_deref(),
+            created_at_from: self.created_at_from,
+            created_at_to: self.created_at_to,
+            completed_at_from: self.completed_at_from,
+            completed_at_to: self.completed_at_to,
+            ..SubmissionFilter::default()
+        }
+    }
+}
+
 /// `GET /api/submissions`.
 pub async fn index(
     State(state): State<AppState>,
@@ -127,33 +227,17 @@ async fn list(
     template_id: Option<String>,
 ) -> Result<Response, AppError> {
     let account_id = auth.account.id;
-    let tz = account_zone(&auth.account.timezone);
     let empty = || Ok(ok(&json!({ "data": [], "pagination": pagination(&[]) })));
 
-    // `template_folder` (accessible folders) and `Submissions::Filter`'s `folder`
-    // (with subfolders) both narrow by the template's folder.
-    let mut folder_ids: Option<Vec<i64>> = None;
+    let mut scope = FilterParams::load(state, auth, params).await?;
+    // `template_folder` (accessible folders) narrows by the template's folder too.
     if let Some(name) = params.str("template_folder") {
-        folder_ids =
-            Some(templates::filter_folders_by_full_name(&state.db, account_id, &name).await?);
-    }
-    if let Some(name) = params.str("folder") {
-        let mut ids = templates::filter_folders_by_full_name(&state.db, account_id, &name).await?;
-        ids.extend(templates::subfolder_ids(&state.db, &ids).await?);
-        folder_ids = Some(match folder_ids {
-            Some(existing) => existing.into_iter().filter(|id| ids.contains(id)).collect(),
+        let ids = templates::filter_folders_by_full_name(&state.db, account_id, &name).await?;
+        scope.folder_ids = Some(match scope.folder_ids {
+            Some(existing) => ids.into_iter().filter(|id| existing.contains(id)).collect(),
             None => ids,
         });
     }
-
-    let created_by_user_id = match params.str("author") {
-        Some(email) => Some(
-            users::find_id_in_account_by_email(&state.db, account_id, &email)
-                .await?
-                .unwrap_or(-1),
-        ),
-        None => None,
-    };
 
     let template_id = match template_id.or_else(|| params.str("template_id")) {
         Some(id) => match id.parse::<i64>() {
@@ -163,32 +247,12 @@ async fn list(
         None => None,
     };
 
-    let (search, search_ids) = match params.str("q") {
-        None => (None, None),
-        Some(q) if search::enabled(&state.db).await? => (
-            None,
-            Some(search::matching_submission_ids(&state.db, auth.account.id, &q).await?),
-        ),
-        Some(q) => (Some(like_pattern(&q)), None),
-    };
     let slug = params.str("slug");
-    let status = params.str("status");
     let filter = SubmissionFilter {
-        account_id,
         template_id,
         slug: slug.as_deref(),
-        search_like: search.as_deref(),
-        ids: search_ids.as_deref(),
-        folder_ids: folder_ids.as_deref(),
         archived: params.has("archived").then(|| params.is_true("archived")),
-        created_by_user_id,
-        status: status.as_deref(),
-        created_at_from: parse_date(params, "created_at_from", auth).map(|t| t.naive_utc()),
-        created_at_to: parse_date(params, "created_at_to", auth)
-            .map(|t| end_of_day(t, tz).naive_utc()),
-        completed_at_from: parse_date(params, "completed_at_from", auth).map(|t| t.naive_utc()),
-        completed_at_to: parse_date(params, "completed_at_to", auth)
-            .map(|t| end_of_day(t, tz).naive_utc()),
+        ..scope.filter(account_id)
     };
     let list = submissions::list(&state.db, &filter, page(params)).await?;
     maybe_generate_combined(state, params, &list).await?;
