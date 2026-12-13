@@ -117,7 +117,7 @@ cd rust/scripts/parity
 ./signing.py "$PARITY_TOKEN" "$PARITY_TEMPLATE_ID"   # signing form /s/:slug: pages, view, upload, submit, decline; stored rows, result PDFs (also of the two-image template, with right-to-left text, with stamps, and of two documents with interactive forms), audit trail
 ./signing_configs.py "$PARITY_TOKEN" "$PARITY_TEMPLATE_ID"  # signed results and audit trails with timestamp servers and custom certificates
 ./emails.py "$PARITY_TOKEN" "$PARITY_TEMPLATE_ID"    # invitation, declined, next-party, completed, delegation and copy emails via Mailpit, email_events rows
-./webhooks.py "$PARITY_TOKEN" "$PARITY_TEMPLATE_ID"  # webhook bodies, headers, signatures, event/attempt rows (API and signing form)
+./webhooks.py "$PARITY_TOKEN" "$PARITY_TEMPLATE_ID"  # webhook bodies, headers, signatures, event/attempt rows (API and signing form), submission.expired at expire_at
 ./downloads.py "$PARITY_TOKEN" "$PARITY_TEMPLATE_ID" # /s/:slug/download, /s/:slug/documents, /submitters/:key/download; the linked files
 ./start_form.py "$PARITY_TOKEN" "$PARITY_TEMPLATE_ID" # share link /d/:slug: pages, start/reopen, missing details, completed page, resubmit; stored rows
 ./form_extras.py "$PARITY_TOKEN" "$PARITY_TEMPLATE_ID" # invite, metadata, remembered signatures, prefill_attachments, start_form_self; stored rows
@@ -395,6 +395,15 @@ Submission exports (issue #23, `submissions/export.rs`, `xlsx.rs`, `csv.rs`):
 
 These export branches answer 422: formats other than CSV and XLSX (Rails answers 204 for JSON and fails with 500 without a format), the modal in the Hotwire Native apps, and template names with non-ASCII characters in Ukrainian accounts (rails-i18n transliterates those with a Proc that is not ported).
 
+Expiration and the remaining background jobs (issue #24):
+
+- `expiration.rs` ports `ProcessSubmissionExpiredJob`. Creating a submission with an `expire_at` (`POST /api/submissions`, `/api/submissions/init`, `/api/submissions/emails` and `/api/templates/:id/submissions`, and the share link `/d/:slug` with the template's default expiration) and changing `expire_at` through `PUT /api/submissions/:id` schedule it on the `rust_jobs` queue with `run_at` set to `expire_at`, as `perform_at` does in Sidekiq. At that time it sends `submission.expired` (`SendSubmissionExpiredWebhookRequestJob`: the API serialization of the submission, retried after `2^attempt` minutes up to 10 times), unless the submission is gone, archived or completed, a party declined, its template was archived, or its `expire_at` changed since (`expire_at.to_i` is in the payload; the job for the new time sends it).
+- Scheduled jobs: `loco_jobs::enqueue` with `EnqueueOptions { run_at }` keeps a job in `rust_jobs` until `run_at`; workers poll every second, so it runs within about a second of its time. Rails has no recurring jobs in this edition (its `recurrent` queue is empty), so there is no cron-like scheduler.
+- `submission.archived` and `template.archived` are sent everywhere Rails sends them: the API (`PUT` with `archived` and `DELETE`), the submission page (`DELETE /submissions/:id`) and the template page (`DELETE /templates/:id`).
+- With these, every Sidekiq job of this edition has a Rust counterpart, except `SendConfirmationInstructionsJob`, which Rails only enqueues for Devise's `:confirmable`, a module `User` does not use.
+
+`webhooks.py` covers these: `submission.expired` after creating through the API and the share link, after a `PUT` that moves `expire_at` (one webhook, for the new time), and none after archiving or declining first.
+
 These parts return 422 ("not supported yet") or are still missing:
 
 - Field detection with a model other than the v2 one (without an `orig_target_sizes` input), and image documents whose first preview is a JPEG, a grayscale PNG or a 16-bit PNG.
@@ -412,7 +421,6 @@ These parts return 422 ("not supported yet") or are still missing:
 - Prefilling attachment fields with typed text (Rails renders it in a font) or with file types other than PNG, JPEG and PDF.
 - Stamp fields of a recipient that `POST /api/submissions` creates as `completed` answer 422.
 - `/api/tools/merge` with documents that have form fields; `/api/tools/verify` with RFC 3161 timestamp signatures, signatures without RSA keys, revisions after the last signature that end with `%%EOF` (`FPDF_HasOnlyDSSChanges`), and trusted certificates other than the generated ones (custom certificates, `CERTS`, `TRUSTED_CERTS`).
-- Expiration jobs (Phase 7).
 - Extracting email assets from message bodies of 2 KB or more.
 - Uploading Word documents (Rails converts them with the closed-source `WordCraft` gem), ZIP archives, and documents from a URL (`/templates_upload/new`, `params[:url]`) answer 422.
 - The template builder itself (`/templates/:id/edit`, where uploads redirect) and MCP's `create_template`.

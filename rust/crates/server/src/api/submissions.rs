@@ -372,9 +372,10 @@ pub async fn update(
     if updated.archived_at.is_some() && updated.archived_at != submission.archived_at {
         webhooks::enqueue(&state, "submission.archived", &record).await;
     }
-    if updated.expire_at.is_some() && updated.expire_at != submission.expire_at {
-        // `ProcessSubmissionExpiredJob` comes with the expiration jobs (Phase 7).
-        tracing::debug!(submission_id = updated.id, "expire_at changed");
+    if let Some(expire_at) = updated.expire_at
+        && updated.expire_at != submission.expire_at
+    {
+        crate::expiration::schedule_later(&state, updated.id, expire_at).await;
     }
 
     maybe_generate_combined(&state, &params, std::slice::from_ref(&updated)).await?;
