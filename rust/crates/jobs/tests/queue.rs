@@ -149,3 +149,29 @@ async fn workers_drain_queue_and_stop_on_shutdown(db: PgPool) {
 
     assert_eq!(ctx.runs.load(Ordering::SeqCst), 20);
 }
+
+#[sqlx::test(migrator = "loco_db::MIGRATOR")]
+async fn scheduled_jobs_wait_for_run_at(db: PgPool) {
+    let ctx = Ctx::default();
+    let config = WorkerConfig::default();
+    let id = enqueue(
+        &db,
+        &Succeeds { n: 1 },
+        EnqueueOptions {
+            run_at: Some(chrono::Utc::now() + chrono::Duration::hours(1)),
+        },
+    )
+    .await
+    .unwrap();
+
+    assert!(!registry().work_one(&db, &ctx, &config, "t").await.unwrap());
+    assert_eq!(ctx.runs.load(Ordering::SeqCst), 0);
+
+    sqlx::query("UPDATE rust_jobs SET run_at = now() WHERE id = $1")
+        .bind(id)
+        .execute(&db)
+        .await
+        .unwrap();
+    assert!(registry().work_one(&db, &ctx, &config, "t").await.unwrap());
+    assert_eq!(ctx.runs.load(Ordering::SeqCst), 1);
+}

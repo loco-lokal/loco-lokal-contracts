@@ -911,9 +911,8 @@ async fn create_submission(
     )
     .await;
     crate::search::reindex_later(state, "Submitter", &[submitter.id]).await;
-    if submission.expire_at.is_some() {
-        // `ProcessSubmissionExpiredJob` comes with the expiration jobs (Phase 7).
-        tracing::debug!(submission_id = submission.id, "submission expires");
+    if let Some(expire_at) = submission.expire_at {
+        crate::expiration::schedule_later(state, submission.id, expire_at).await;
     }
     Ok(submissions::find_submitter(&state.db, submitter.id)
         .await?

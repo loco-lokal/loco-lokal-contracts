@@ -22,6 +22,7 @@ import subprocess
 import sys
 import threading
 import time
+from datetime import datetime, timezone
 from http.server import BaseHTTPRequestHandler, HTTPServer
 
 from compare import RAILS, RUST
@@ -34,6 +35,7 @@ HOST = os.environ.get("HOOK_HOST") or subprocess.run(
     ["ipconfig", "getifaddr", "en0"], capture_output=True, text=True).stdout.strip()
 PORT = int(os.environ.get("HOOK_PORT", "4599"))
 CAPTURED = []
+HTTPS = {"X-Forwarded-Proto": "https"}  # As behind a TLS proxy, so Rails writes its secure cookies
 LOCK = threading.Lock()
 
 
@@ -64,14 +66,14 @@ def psql(sql):
     subprocess.run(["psql", DATABASE_URL, "-Atc", sql], check=True, capture_output=True)
 
 
-def wait_for(count, timeout=20):
+def wait_for(count, timeout=20, settle=1.5):
     deadline = time.time() + timeout
     while time.time() < deadline:
         with LOCK:
             if len(CAPTURED) >= count:
                 break
         time.sleep(0.3)
-    time.sleep(1.5)  # anything unexpected
+    time.sleep(settle)  # anything unexpected
     with LOCK:
         result = list(CAPTURED)
         CAPTURED.clear()
@@ -127,7 +129,7 @@ def webhook_rows(url_id):
     }
 
 
-def compare(label, url_id, secret, actions, expected):
+def compare(label, url_id, secret, actions, expected, timeout=20, settle=1.5):
     """Runs `actions(base)` on each backend; returns what each created."""
     results, created = {}, {}
     for name, base in (("rails", RAILS), ("rust", RUST)):
@@ -135,10 +137,15 @@ def compare(label, url_id, secret, actions, expected):
              f"(SELECT id FROM webhook_events WHERE webhook_url_id = {url_id})")
         psql(f"DELETE FROM webhook_events WHERE webhook_url_id = {url_id}")
         created[name] = actions(base)
-        results[name] = (summarize(wait_for(expected), secret), webhook_rows(url_id))
+        results[name] = (summarize(wait_for(expected, timeout, settle), secret), webhook_rows(url_id))
     check(label, (0, results["rails"][0]), (0, results["rust"][0]))
     check("  webhook rows", (0, results["rails"][1]), (0, results["rust"][1]))
     return created
+
+
+def expire_in(seconds):
+    """An `expire_at` this many seconds from now, in whole seconds (`expire_at.to_i`)."""
+    return datetime.fromtimestamp(int(time.time()) + seconds, timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
 def main():
@@ -236,6 +243,79 @@ def main():
             base, token, "DELETE", f"/api/templates/{clones['rails' if base == RAILS else 'rust']['id']}"), 1)
         for name in clones:
             call(RAILS, token, "DELETE", f"/api/templates/{clones[name]['id']}?permanently=true")
+
+        # `ProcessSubmissionExpiredJob`, scheduled at `expire_at`: Sidekiq's scheduled set in
+        # Rails, `rust_jobs.run_at` in the Rust server. Sidekiq polls its scheduled set every
+        # few seconds, hence the longer timeouts.
+        def create_expiring(base, seconds=3):
+            status, body = call(base, token, "POST", "/api/submissions", {
+                "template_id": t, "send_email": False, "expire_at": expire_in(seconds),
+                "submitters": [{"role": "First Party", "email": "hook@example.com", "name": "Hook"}]})
+            assert status == 200, body
+            return body[0]
+        made = compare("submission.expired (API create)", url_id, secret, create_expiring, 2, timeout=40)
+        for name in made:
+            cleanup[name].append(made[name]["submission_id"])
+
+        # A new `expire_at` schedules another job; the first one no longer matches and sends
+        # nothing.
+        def move_expiry(base):
+            created = create_expiring(base)
+            status, body = call(base, token, "PUT", f"/api/submissions/{created['submission_id']}",
+                                {"expire_at": expire_in(6)})
+            assert status == 200, body
+            return created
+        made = compare("submission.expired (API update moves expire_at)", url_id, secret, move_expiry, 2,
+                       timeout=40, settle=8)
+        for name in made:
+            cleanup[name].append(made[name]["submission_id"])
+
+        # Archived, declined or completed before `expire_at`: no `submission.expired`.
+        def archive_before_expiry(base):
+            created = create_expiring(base)
+            call(base, token, "DELETE", f"/api/submissions/{created['submission_id']}")
+            return created
+        made = compare("no submission.expired after archiving", url_id, secret, archive_before_expiry, 2,
+                       settle=15)
+        for name in made:
+            cleanup[name].append(made[name]["submission_id"])
+
+        def decline_before_expiry(base):
+            created = create_expiring(base)
+            browser = Browser(base)
+            browser.request("GET", f"/s/{created['slug']}")
+            browser.request("POST", f"/s/{created['slug']}/decline",
+                            [("authenticity_token", browser.csrf), ("reason", "No")])
+            return created
+        made = compare("no submission.expired after declining", url_id, secret, decline_before_expiry, 2,
+                       settle=15)
+        for name in made:
+            cleanup[name].append(made[name]["submission_id"])
+
+        # The share link (`/d/:slug`) with a template default of a specified date.
+        status, shared = call(RAILS, token, "POST", f"/api/templates/{t}/clone", {"name": "Hook expiring link"})
+        assert status == 200, shared
+        subs = shared["submitters"]
+        subs[1]["email"] = "defined-party@example.com"
+        status, body = call(RAILS, token, "PUT", f"/api/templates/{shared['id']}",
+                            {"shared_link": True, "submitters": subs})
+        assert status == 200, body
+        wait_for(2)  # template.created, template.updated
+
+        def start_expiring(base):
+            psql(f"UPDATE templates SET preferences = '"
+                 f'{{"default_expire_at_duration":"specified_date","default_expire_at":"{expire_in(3)}"}}'
+                 f"' WHERE id = {shared['id']}")
+            browser = Browser(base)
+            browser.request("GET", f"/d/{shared['slug']}", headers=HTTPS)
+            return browser.request("POST", f"/d/{shared['slug']}", [
+                ("_method", "put"), ("authenticity_token", browser.csrf),
+                ("submitter[email]", "visitor@example.com")], headers=HTTPS)
+        try:
+            compare("submission.expired (share link)", url_id, secret, start_expiring, 2, timeout=40)
+        finally:
+            call(RAILS, token, "DELETE", f"/api/templates/{shared['id']}?permanently=true")
+            wait_for(0, timeout=0)
 
         # A failing endpoint: the first attempt and its error row (retries come minutes later).
         psql("UPDATE webhook_urls SET events = '[\"submission.created\"]' WHERE id = " + str(url_id))

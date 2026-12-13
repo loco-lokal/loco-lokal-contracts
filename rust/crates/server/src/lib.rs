@@ -8,6 +8,7 @@ pub mod csv;
 pub mod disk;
 pub mod email_variables;
 pub mod errors;
+pub mod expiration;
 pub mod files;
 pub mod forms;
 pub mod highlight;
@@ -71,6 +72,7 @@ pub fn job_registry() -> loco_jobs::Registry<JobContext> {
         .register::<signing::emails::SendCompleted>()
         .register::<signing::emails::SendDocumentsCopy>()
         .register::<signing::completion::ProcessSubmitterCompletion>()
+        .register::<expiration::ProcessSubmissionExpired>()
 }
 
 /// The application. Like Rails' `ActionDispatch::Static`, files in `public/` are served
