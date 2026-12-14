@@ -177,7 +177,10 @@ async fn sign_in(client: &mut Client, email: &str, password: &str) -> Reply {
 
 #[sqlx::test(
     migrations = false,
-    fixtures(path = "../../../schema", scripts("baseline"))
+    fixtures(
+        path = "../../../migrations",
+        scripts("20261025120002_rails_schema_baseline")
+    )
 )]
 async fn first_run_setup_creates_the_account_and_signs_in(db: PgPool) {
     let mut client = Client::new(db.clone()).await;
@@ -290,7 +293,10 @@ async fn first_run_setup_creates_the_account_and_signs_in(db: PgPool) {
 
 #[sqlx::test(
     migrations = false,
-    fixtures(path = "../../../schema", scripts("baseline"))
+    fixtures(
+        path = "../../../migrations",
+        scripts("20261025120002_rails_schema_baseline")
+    )
 )]
 async fn signs_in_with_a_rails_password_and_out_again(db: PgPool) {
     let account_id = insert_account(&db, "en-US").await;
@@ -307,11 +313,11 @@ async fn signs_in_with_a_rails_password_and_out_again(db: PgPool) {
 
     let wrong = sign_in(&mut client, "ana@example.test", "nope").await;
     assert_eq!(wrong.status, StatusCode::UNPROCESSABLE_ENTITY);
-    assert!(wrong.body.contains("Invalid Email or password."));
+    assert!(wrong.body.contains("Invalid email or password."));
     assert!(wrong.body.contains(r#"value="ana@example.test""#));
 
     let unknown = sign_in(&mut client, "nobody@example.test", RAILS_PASSWORD).await;
-    assert!(unknown.body.contains("Invalid Email or password."));
+    assert!(unknown.body.contains("Invalid email or password."));
 
     let ok = sign_in(&mut client, "ANA@example.test ", RAILS_PASSWORD).await;
     assert_eq!(ok.status, StatusCode::SEE_OTHER);
@@ -366,7 +372,10 @@ async fn signs_in_with_a_rails_password_and_out_again(db: PgPool) {
 
 #[sqlx::test(
     migrations = false,
-    fixtures(path = "../../../schema", scripts("baseline"))
+    fixtures(
+        path = "../../../migrations",
+        scripts("20261025120002_rails_schema_baseline")
+    )
 )]
 async fn returns_to_the_requested_page_after_sign_in(db: PgPool) {
     let account_id = insert_account(&db, "en-US").await;
@@ -384,7 +393,10 @@ async fn returns_to_the_requested_page_after_sign_in(db: PgPool) {
 
 #[sqlx::test(
     migrations = false,
-    fixtures(path = "../../../schema", scripts("baseline"))
+    fixtures(
+        path = "../../../migrations",
+        scripts("20261025120002_rails_schema_baseline")
+    )
 )]
 async fn rejects_requests_without_a_valid_authenticity_token(db: PgPool) {
     let account_id = insert_account(&db, "en-US").await;
@@ -442,7 +454,10 @@ async fn rejects_requests_without_a_valid_authenticity_token(db: PgPool) {
 
 #[sqlx::test(
     migrations = false,
-    fixtures(path = "../../../schema", scripts("baseline"))
+    fixtures(
+        path = "../../../migrations",
+        scripts("20261025120002_rails_schema_baseline")
+    )
 )]
 async fn locks_the_account_after_too_many_failed_attempts(db: PgPool) {
     let account_id = insert_account(&db, "en-US").await;
@@ -483,7 +498,10 @@ async fn locks_the_account_after_too_many_failed_attempts(db: PgPool) {
 
 #[sqlx::test(
     migrations = false,
-    fixtures(path = "../../../schema", scripts("baseline"))
+    fixtures(
+        path = "../../../migrations",
+        scripts("20261025120002_rails_schema_baseline")
+    )
 )]
 async fn requires_and_consumes_the_two_factor_code(db: PgPool) {
     let account_id = insert_account(&db, "en-US").await;
@@ -517,7 +535,7 @@ async fn requires_and_consumes_the_two_factor_code(db: PgPool) {
     let wrong = client
         .submit("/sign_in", "/sign_in", &fields(wrong_code))
         .await;
-    assert!(wrong.body.contains("Invalid Email or password."));
+    assert!(wrong.body.contains("Invalid email or password."));
 
     let code: &'static str = Box::leak(code.into_boxed_str());
     let ok = client.submit("/sign_in", "/sign_in", &fields(code)).await;
@@ -531,7 +549,10 @@ async fn requires_and_consumes_the_two_factor_code(db: PgPool) {
 
 #[sqlx::test(
     migrations = false,
-    fixtures(path = "../../../schema", scripts("baseline"))
+    fixtures(
+        path = "../../../migrations",
+        scripts("20261025120002_rails_schema_baseline")
+    )
 )]
 async fn resets_a_password_with_an_emailed_token(db: PgPool) {
     let account_id = insert_account(&db, "en-US").await;
@@ -660,7 +681,10 @@ async fn resets_a_password_with_an_emailed_token(db: PgPool) {
 
 #[sqlx::test(
     migrations = false,
-    fixtures(path = "../../../schema", scripts("baseline"))
+    fixtures(
+        path = "../../../migrations",
+        scripts("20261025120002_rails_schema_baseline")
+    )
 )]
 async fn authenticates_api_requests_with_access_tokens(db: PgPool) {
     use sha2::{Digest, Sha256};

@@ -18,7 +18,10 @@ fn disk_storage(root: &std::path::Path) -> Storage {
 
 #[sqlx::test(
     migrations = false,
-    fixtures(path = "../../../schema", scripts("baseline"))
+    fixtures(
+        path = "../../../migrations",
+        scripts("20261025120002_rails_schema_baseline")
+    )
 )]
 async fn upload_attach_and_download(db: PgPool) {
     let dir = tempfile::tempdir().unwrap();

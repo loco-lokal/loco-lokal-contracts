@@ -18,7 +18,8 @@
       </div>
     </div>
     <div class="form-control">
-      <button name="button" type="submit" class="base-button">{{ buttons.button_title(title=t('sign_in'), disabled_with=t('signing_in')) }}</button>
+      <button name="button" type="submit" class="base-button">{{ buttons.button_title(title=t('sign_in'), disabled_with=t('signing_in')) }}
+</button>
     </div>
 </form>
   {% with controller = 'sessions' %}{% include "devise/shared/_links.html" %}{% endwith %}

@@ -94,7 +94,7 @@ For a source asset build, use `bin/shakapacker`. The RSpec CI job precompiles te
 
 The checked-in `docker-compose.yml` runs the published `docuseal/docuseal:latest` image with PostgreSQL 18 and Caddy. It does **not** build this checkout. To validate local source in a container, build the Dockerfile and explicitly select that image. Production boot runs database migrations unless `RUN_MIGRATIONS=false`.
 
-For a persistent local instance of this checkout, run `docker compose -f compose.local.yml up -d --build` and open `http://localhost:3000`. This configuration builds the local source, runs PostgreSQL privately, and keeps documents/configuration and database data in named volumes. The app is bound to the local machine only. Complete initial account setup in the browser and configure SMTP in settings if email delivery is needed.
+For a persistent local instance of this checkout, run `docker compose -f compose.local.yml up -d --build` and open `http://localhost:3000`. This configuration builds the Rust server from the local source (`rust/Dockerfile`), runs PostgreSQL privately, and keeps documents/configuration and database data in named volumes. The app is bound to the local machine only. Complete initial account setup in the browser and configure SMTP in settings if email delivery is needed.
 
 Use `docker compose -f compose.local.yml stop` to stop it, `docker compose -f compose.local.yml up -d` to restart it, and `docker compose -f compose.local.yml logs -f app` to inspect logs. Avoid `down -v` unless intentionally deleting the local contracts and database.
 
@@ -126,9 +126,10 @@ If prerequisites prevent execution, report the missing dependency and the checks
 
 A Rust replacement for the Rails backend is in progress under `rust/`. It is a Cargo workspace with `axum`, `sqlx` (PostgreSQL only), and `minijinja`. Setup, the dev services (`compose.rust-dev.yml`: Postgres on 5435, Mailpit, and Rails as the reference app), and the checks are documented in `rust/README.md`.
 
-- Rails migrations own the schema until cutover. After they change, regenerate `rust/schema/baseline.sql` (`rust/scripts/dump-schema.sh`) and `rust/.sqlx` (`cargo sqlx prepare --workspace`).
+- `rust/migrations` owns the schema. Its first migration is the Rails schema at the last Rails migration (`20261025120002`); the Rust server records it as applied on a database Rails migrated to that version and refuses any other Rails version. Add schema changes as new files in `rust/migrations`, never as Rails migrations, and never edit an applied migration (sqlx checks checksums). Keep them readable by the Rails image while it remains the rollback target. After a migration, refresh `rust/.sqlx` (`cargo sqlx prepare --workspace`).
 - Rust code must stay compatible with Rails-produced data: the existing tables, the Active Storage layout, encrypted columns, signed ids, and Devise hashes. `crates/rails-compat` is checked against values Rails generated (`rust/scripts/generate-golden.sh`).
-- Rust-only tables (such as the `rust_jobs` queue and `rust_sessions`) are added through `rust/migrations`, never through Rails migrations.
+- Rust-only tables (such as the `rust_jobs` queue and `rust_sessions`) are in `rust/migrations` too.
+- `rust/Dockerfile` builds the Rust server image (assets, pdfium, fonts, the ONNX model). `compose.local.yml`, the chart and the `Build Docker Images` workflow use it; the Rails `Dockerfile` remains the reference app of `compose.rust-dev.yml` and is published as `loco-lokal-contracts-rails` for rollback.
 - Templates in `rust/templates/` are ports of `app/views`. The Rust server reads `app/views/icons`, `app/views/errors`, `config/locales`, and `public/` directly, so keep those in place until cutover.
 - CI runs the `Rust` job (fmt, clippy `-D warnings`, nextest, sqlx offline check, cargo-deny).
 - A ported endpoint, email, or webhook must match Rails' observable output, not just its intent. `rust/scripts/parity/` compares the two backends (responses, stored rows, Mailpit messages, webhook requests). Extend those scripts when porting behavior, and run them against the `rails` service rather than trusting a reading of the Ruby source.

@@ -62,7 +62,10 @@ async fn get(app: &axum::Router, uri: &str, accept: Option<&str>) -> (StatusCode
 
 #[sqlx::test(
     migrations = false,
-    fixtures(path = "../../../schema", scripts("baseline"))
+    fixtures(
+        path = "../../../migrations",
+        scripts("20261025120002_rails_schema_baseline")
+    )
 )]
 async fn health_check(db: PgPool) {
     let app = app(db).await;
@@ -71,7 +74,10 @@ async fn health_check(db: PgPool) {
 
 #[sqlx::test(
     migrations = false,
-    fixtures(path = "../../../schema", scripts("baseline"))
+    fixtures(
+        path = "../../../migrations",
+        scripts("20261025120002_rails_schema_baseline")
+    )
 )]
 async fn serves_public_files(db: PgPool) {
     let app = app(db).await;
@@ -90,7 +96,10 @@ async fn serves_public_files(db: PgPool) {
 
 #[sqlx::test(
     migrations = false,
-    fixtures(path = "../../../schema", scripts("baseline"))
+    fixtures(
+        path = "../../../migrations",
+        scripts("20261025120002_rails_schema_baseline")
+    )
 )]
 async fn not_found_renders_rails_error_page_or_json(db: PgPool) {
     let app = app(db).await;
@@ -131,7 +140,10 @@ async fn not_found_renders_rails_error_page_or_json(db: PgPool) {
 /// SMTP settings saved through the Rails settings page are decrypted and used at boot.
 #[sqlx::test(
     migrations = false,
-    fixtures(path = "../../../schema", scripts("baseline"))
+    fixtures(
+        path = "../../../migrations",
+        scripts("20261025120002_rails_schema_baseline")
+    )
 )]
 async fn loads_rails_encrypted_smtp_settings(db: PgPool) {
     let golden: serde_json::Value = serde_json::from_str(include_str!(
@@ -175,7 +187,10 @@ async fn loads_rails_encrypted_smtp_settings(db: PgPool) {
 /// `find_by!` does in Rails.
 #[sqlx::test(
     migrations = false,
-    fixtures(path = "../../../schema", scripts("baseline"))
+    fixtures(
+        path = "../../../migrations",
+        scripts("20261025120002_rails_schema_baseline")
+    )
 )]
 async fn preview_pages_of_unknown_slugs_are_not_found(db: PgPool) {
     let app = app(db).await;
@@ -192,7 +207,10 @@ async fn preview_pages_of_unknown_slugs_are_not_found(db: PgPool) {
 
 #[sqlx::test(
     migrations = false,
-    fixtures(path = "../../../schema", scripts("baseline"))
+    fixtures(
+        path = "../../../migrations",
+        scripts("20261025120002_rails_schema_baseline")
+    )
 )]
 async fn embed_scripts_serve_the_placeholder(db: PgPool) {
     let app = app(db).await;

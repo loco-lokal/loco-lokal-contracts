@@ -268,6 +268,26 @@ pub async fn submitters_for(
     .await?)
 }
 
+/// The ids of the submissions' submitters in the order of Rails' unordered preload
+/// (`submission.submitters`, `preload(:submitters)`): the same condition without
+/// `ORDER BY`, so that Postgres picks the same plan and returns the rows as it does to
+/// Rails. After a party is updated, a sequential scan can return it last and an index
+/// scan where it was.
+pub async fn submitter_ids_unordered(
+    db: impl PgExecutor<'_>,
+    submission_ids: &[i64],
+) -> Result<Vec<i64>, DbError> {
+    Ok(
+        sqlx::query_scalar("SELECT id FROM submitters WHERE submission_id = ANY($1)")
+            .bind(submission_ids)
+            // Planned for the ids at hand each time, as Rails' `submission_id = $1` is; a
+            // cached generic plan for `= ANY($1)` can scan the table instead of the index.
+            .persistent(false)
+            .fetch_all(db)
+            .await?,
+    )
+}
+
 /// The ids of the submissions' submitters, by submission and then in their physical
 /// (`ctid`) order: the order of an unordered `has_many` preload (`WHERE submission_id
 /// IN (…)`), whether Postgres scans the table, the index or a bitmap.

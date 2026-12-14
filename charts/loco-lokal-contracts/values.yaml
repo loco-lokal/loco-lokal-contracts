@@ -1,5 +1,8 @@
 # The loco-lokal ApplicationSet deploys this chart into the loco-lokal namespace.
-# CI publishes the full commit SHA on every push to main; Argo CD overrides image.tag.
+# CI publishes the Rust server (rust/Dockerfile) under the full commit SHA on every push to
+# main; Argo CD overrides image.tag. To roll back to Rails, set image.repository to
+# ghcr.io/loco-lokal/loco-lokal-contracts-rails (same tags): it boots on the same database,
+# the Rust migrations only add tables.
 image:
   repository: ghcr.io/loco-lokal/loco-lokal-contracts
   tag: latest
@@ -7,23 +10,23 @@ image:
 imagePullSecrets:
   - name: ghcr-pull
 
-# Puma embeds Sidekiq and Redis. One instance with Recreate updates prevents concurrent
-# writers to Redis's files and simultaneous application migrations.
+# The server runs its job workers in-process on the PostgreSQL queue (rust_jobs). One
+# instance with Recreate updates keeps boot migrations serialized and one set of workers.
 port: 3000
 healthPath: /up
 terminationGracePeriodSeconds: 90
 
-# Production boot migrates the shared database. SECRET_KEY_BASE must come from Infisical,
-# otherwise DocuSeal generates a local key and can lose access to encrypted settings.
+# Boot applies rust/migrations to the shared database; on the database Rails migrated it
+# records the Rails schema baseline as applied. SECRET_KEY_BASE must come from Infisical,
+# otherwise the server generates a local key and can lose access to encrypted settings.
 # HOST and APP_URL are derived from ingress.host in the Deployment.
 env:
   RAILS_ENV: production
   FORCE_SSL: "true"
   RUN_MIGRATIONS: "true"
   WORKDIR: /data/docuseal
-  WEB_CONCURRENCY: "0"
-  RAILS_MAX_THREADS: "5"
-  SIDEKIQ_THREADS: "5"
+  JOB_CONCURRENCY: "5"
+  DATABASE_POOL: "10"
 
 # This store is defined in loco-local-infra for the Infisical project loco-lokal-contracts
 # (environment prod, root folder). Each key becomes an env var of the same name.
@@ -50,14 +53,14 @@ ingress:
   className: traefik
   host: contracts.loco-lokal.de
 
-# Persist attachments and embedded Redis snapshots at the image's WORKDIR. The host-backed
+# Persist attachments at the image's WORKDIR. The host-backed
 # local-retain class survives PVC deletion; Delete=false also keeps this claim on app removal.
 # Back up both this volume and PostgreSQL. Retention is not a backup.
 storage:
   storageClass: local-retain
   size: 10Gi
 
-# Rails, the embedded worker and native PDF/image processing share this memory budget.
+# The server, its job workers and native PDF/image processing share this memory budget.
 # Tune against actual workloads after deployment; leave CPU bursts available for PDFs.
 resources:
   requests:

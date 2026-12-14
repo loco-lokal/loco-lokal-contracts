@@ -21,7 +21,10 @@ fn completed(submitter_id: i64) -> NewCompletedSubmitter<'static> {
 /// retries on `RecordNotUnique`.
 #[sqlx::test(
     migrations = false,
-    fixtures(path = "../../../schema", scripts("baseline"))
+    fixtures(
+        path = "../../../migrations",
+        scripts("20261025120002_rails_schema_baseline")
+    )
 )]
 async fn concurrent_completions_keep_both_rows(db: PgPool) {
     let mut conn = PgConnection::connect_with(&db.connect_options())

@@ -276,8 +276,18 @@ pub struct SubmissionData {
 impl SubmissionData {
     pub async fn load(state: &AppState, list: &[Submission], load: Load) -> Result<Self, AppError> {
         let ids: Vec<i64> = list.iter().map(|s| s.id).collect();
+        // `submission.submitters` is an unordered preload: Postgres' order, which differs
+        // from the id order once a party has been updated (opened, signed).
+        let position: HashMap<i64, usize> = submissions::submitter_ids_unordered(&state.db, &ids)
+            .await?
+            .into_iter()
+            .enumerate()
+            .map(|(i, id)| (id, i))
+            .collect();
+        let mut all = submissions::submitters_for(&state.db, &ids).await?;
+        all.sort_by_key(|s| position.get(&s.id).copied().unwrap_or(usize::MAX));
         let mut submitters: HashMap<i64, Vec<Submitter>> = HashMap::new();
-        for submitter in submissions::submitters_for(&state.db, &ids).await? {
+        for submitter in all {
             submitters
                 .entry(submitter.submission_id)
                 .or_default()

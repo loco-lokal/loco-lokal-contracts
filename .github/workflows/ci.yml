@@ -225,10 +225,8 @@ jobs:
           key: ${{ runner.os }}-onnx-${{ hashFiles('rust/scripts/fetch-onnx.sh') }}
       - name: Fetch ONNX model and runtime
         run: scripts/fetch-onnx.sh
-      - name: Load baseline schema and Rust-owned tables
-        run: |
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f schema/baseline.sql
-          for f in migrations/*.sql; do psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -f "$f"; done
+      - name: Apply rust/migrations (Rails schema baseline and Rust tables)
+        run: for f in migrations/*.sql; do psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -q -1 -f "$f"; done
       - name: Format
         run: cargo fmt --all --check
       - name: Clippy

@@ -260,15 +260,18 @@ pub async fn create(
             let keys = state
                 .views
                 .t(&locale, "activerecord.attributes.user.email", &[]);
-            let keys = if keys == "Email" || keys.is_empty() {
+            let keys = if keys.is_empty() {
                 "Email".to_owned()
             } else {
                 keys
             };
-            session.flash_now_alert(state.views.t(
-                &locale,
-                &format!("devise.failure.{key}"),
-                &[("authentication_keys", keys)],
+            session.flash_now_alert(failure_message(
+                &state.views.t(
+                    &locale,
+                    &format!("devise.failure.{key}"),
+                    &[("authentication_keys", downcase_first(&keys))],
+                ),
+                &downcase_first(&keys),
             ));
             render_new(
                 &state,
@@ -305,4 +308,47 @@ pub async fn destroy(
     };
     session.flash_notice(state.views.t(&locale, key, &[]));
     Ok(see_other("/"))
+}
+
+/// Devise 5's `FailureApp#i18n_message`: the keys go in with their first letter downcased
+/// ("Invalid email or password."), and a message that starts with them is capitalized.
+fn failure_message(message: &str, keys: &str) -> String {
+    if message.starts_with(keys) {
+        upcase_first(message)
+    } else {
+        message.to_owned()
+    }
+}
+
+fn downcase_first(text: &str) -> String {
+    let mut chars = text.chars();
+    chars
+        .next()
+        .map_or_else(String::new, |c| c.to_lowercase().chain(chars).collect())
+}
+
+fn upcase_first(text: &str) -> String {
+    let mut chars = text.chars();
+    chars
+        .next()
+        .map_or_else(String::new, |c| c.to_uppercase().chain(chars).collect())
+}
+
+#[cfg(test)]
+mod failure_message_tests {
+    use super::*;
+
+    #[test]
+    fn downcases_the_keys_and_capitalizes_a_leading_key() {
+        assert_eq!(downcase_first("Email"), "email");
+        assert_eq!(downcase_first("E-Mail"), "e-Mail");
+        assert_eq!(
+            failure_message("Invalid email or password.", "email"),
+            "Invalid email or password."
+        );
+        assert_eq!(
+            failure_message("email oder Passwort ist ungültig.", "email"),
+            "Email oder Passwort ist ungültig."
+        );
+    }
 }

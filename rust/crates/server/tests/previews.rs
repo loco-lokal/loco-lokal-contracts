@@ -58,7 +58,10 @@ async fn get(app: &axum::Router, uri: &str) -> (StatusCode, String, String, Vec<
 
 #[sqlx::test(
     migrations = false,
-    fixtures(path = "../../../schema", scripts("baseline"))
+    fixtures(
+        path = "../../../migrations",
+        scripts("20261025120002_rails_schema_baseline")
+    )
 )]
 async fn renders_stores_and_reuses_jpeg_previews(db: PgPool) {
     let state = AppState::build(test_config(), db.clone()).await.unwrap();
@@ -145,7 +148,10 @@ async fn renders_stores_and_reuses_jpeg_previews(db: PgPool) {
 
 #[sqlx::test(
     migrations = false,
-    fixtures(path = "../../../schema", scripts("baseline"))
+    fixtures(
+        path = "../../../migrations",
+        scripts("20261025120002_rails_schema_baseline")
+    )
 )]
 async fn unknown_keys_are_not_found(db: PgPool) {
     let state = AppState::build(test_config(), db).await.unwrap();
@@ -171,7 +177,10 @@ async fn unknown_keys_are_not_found(db: PgPool) {
 
 #[sqlx::test(
     migrations = false,
-    fixtures(path = "../../../schema", scripts("baseline"))
+    fixtures(
+        path = "../../../migrations",
+        scripts("20261025120002_rails_schema_baseline")
+    )
 )]
 async fn builder_pages_need_a_session(db: PgPool) {
     loco_db::migrate(&db).await.unwrap();

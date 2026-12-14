@@ -150,7 +150,10 @@ fn events(body: &str) -> Vec<Value> {
 
 #[sqlx::test(
     migrations = false,
-    fixtures(path = "../../../schema", scripts("baseline"))
+    fixtures(
+        path = "../../../migrations",
+        scripts("20261025120002_rails_schema_baseline")
+    )
 )]
 async fn streams_detected_fields_per_page(db: PgPool) {
     let _ = tracing_subscriber::fmt().with_test_writer().try_init();

@@ -69,35 +69,71 @@ Infisical project, and add those names to `secretKeys`.
 
 ## Runtime and storage
 
-CI already builds `ghcr.io/loco-lokal/loco-lokal-contracts:<full-commit-SHA>` and `:latest`
-on every push to `main`, including chart-only changes, for amd64 and arm64. The ApplicationSet
-keeps setting `image.tag=$ARGOCD_APP_REVISION`; no build workflow changes are needed.
+CI builds the Rust server (`rust/Dockerfile`) as
+`ghcr.io/loco-lokal/loco-lokal-contracts:<full-commit-SHA>` and `:latest` on every push to
+`main`, including chart-only changes, for amd64 and arm64 (each on a native runner). The
+ApplicationSet keeps setting `image.tag=$ARGOCD_APP_REVISION`. The same workflow publishes
+the Rails image as `ghcr.io/loco-lokal/loco-lokal-contracts-rails` with the same tags, for
+rolling back (see "Rust server cutover").
 
-Puma serves port 3000 and embeds Sidekiq and Redis. The Deployment runs one pod with
+The server listens on port 3000 and runs its job workers in-process on PostgreSQL
+(`rust_jobs`, `JOB_CONCURRENCY`); there is no Redis. The Deployment runs one pod with
 `Recreate` updates, giving it exclusive access to its data volume and serializing boot
 migrations. Updates have downtime. The pod runs as the image's user/group 2000, and the
-volume uses `fsGroup: 2000`. A 90-second termination grace period allows worker shutdown
-and Redis's normal exit. Startup probes allow up to ten minutes for Rails boot/migrations.
-Probes use `/up` and forwarded HTTPS; they check Rails boot, not document generation or
+volume uses `fsGroup: 2000`. A 90-second termination grace period lets running jobs finish;
+an interrupted job runs again. Startup probes allow up to ten minutes for boot/migrations.
+Probes use `/up` and forwarded HTTPS; they check boot, not document generation or
 worker health. Memory starts at a 256 MiB request and 1 GiB limit; measure real PDF workloads.
 
-The 10 GiB claim `loco-lokal-contracts-data` mounts at `/data/docuseal`, preserving documents,
-Redis snapshots, and any local configuration. Argo CD `Prune=false,Delete=false` and Helm's keep annotation
+The 10 GiB claim `loco-lokal-contracts-data` mounts at `/data/docuseal`, preserving documents
+and any local configuration. Argo CD `Prune=false,Delete=false` and Helm's keep annotation
 protect the claim on removal; `local-retain` protects its underlying volume. Verify the
 StorageClass has reclaim policy `Retain` and that minikube's provisioner directory is mounted
 from the host before deployment. Retained data requires manual recovery after cluster
 recreation. A released volume is not automatically reattached to a new claim.
 
-Back up the data directory and PostgreSQL together, and preserve the Infisical keys. Redis
-uses the application's existing snapshot persistence: a crash can lose jobs newer than the
-last snapshot. Retained storage does not provide high availability, backups or crash-proof
-queue persistence. Review a separate Redis/AOF setup if stronger queue durability is needed.
+Back up the data directory and PostgreSQL together, and preserve the Infisical keys. The job
+queue is in PostgreSQL, so its backups include pending jobs. Retained storage does not
+provide high availability or backups.
 
 For an existing instance, stop writes and workers before the final database/files copy, and
 restore into this target before starting the Kubernetes pod. The local Compose database is
 PostgreSQL 18 while shared PostgreSQL is 16; verify dump/restore compatibility in a disposable
 database first. Do not copy PostgreSQL data files across major versions or treat this chart
 as a data migration. Preserve local volumes until the migrated app has been verified.
+
+## Rust server cutover
+
+The chart now deploys the Rust server. On its first boot against the database Rails
+migrated, it records the Rails schema as the baseline of `rust/migrations` without changing
+it, creates its own tables (`rust_jobs`, `rust_sessions`, `_sqlx_migrations`) and schedules
+the pending submission expirations that Sidekiq kept in Redis. It refuses to start if Rails'
+last migration is not `20261025120002`. It reads the same `SECRET_KEY_BASE`,
+`ENCRYPTION_SECRET`, database fields and `/data/docuseal` volume, so passwords, two-factor
+secrets, API tokens, signer links (`/s/:slug`, `/d/:slug`), encrypted settings and stored
+files keep working. Browser sessions do not: users sign in again.
+
+Before switching an existing instance, verify on a copy of its data, in a disposable
+environment with the production `SECRET_KEY_BASE` (and `ENCRYPTION_SECRET`, if set):
+
+1. Restore a `pg_dump` of production into an empty database and copy the data directory
+   (or point both images at the same read-only storage bucket).
+2. Start the Rails image (`-rails`, the tag running in production) on the copy with
+   `RUN_MIGRATIONS=false`, and the Rust image with `RUN_MIGRATIONS=true` on another port.
+   The Rust server's log says "took over the database Rails migrated".
+3. From a checkout, run `rust/scripts/parity/cutover.py check` with `DATABASE_URL`,
+   `SECRET_KEY_BASE`, `RAILS_URL` and `RUST_URL` set, and `CUTOVER_LOGINS` set to one or more
+   `email:password` pairs of test users on the copy. It compares sign-in, every API token,
+   signer links in each state, and the bytes of every linked file on both servers. Keep the
+   output with the release notes; do not paste tokens or passwords into it.
+4. Destroy the copy.
+
+For the switch itself, stop the Rails pod (scale to 0) once Sidekiq's queues are empty,
+back up PostgreSQL and the volume, then let Argo CD roll out the Rust image. Do not run both
+images' workers against the database at the same time. To roll back, set
+`image.repository=ghcr.io/loco-lokal/loco-lokal-contracts-rails`: the Rails image still runs
+on the database because the Rust migrations only add tables, but jobs queued in `rust_jobs`
+(including expirations scheduled after the switch) are not run by Sidekiq.
 
 ## Validate and publish
 

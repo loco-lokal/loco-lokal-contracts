@@ -68,8 +68,8 @@ spec:
             - name: {{ $key }}
               value: {{ $value | quote }}
             {{- end }}
-          # Rails /up returns 200 once boot completes. Forwarded protocol avoids HTTPS
-          # redirects when probes connect directly to Puma behind the TLS terminator.
+          # /up returns 200 once boot (and its migrations) completes. Forwarded protocol
+          # avoids HTTPS redirects when probes connect directly behind the TLS terminator.
           startupProbe:
             httpGet: &healthCheck
               path: {{ .Values.healthPath }}
