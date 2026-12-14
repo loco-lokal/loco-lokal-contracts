@@ -13,18 +13,26 @@ async fn main() -> anyhow::Result<()> {
     let config = Config::from_env()?;
     let db = loco_db::connect(&config.database_url, config.database_pool_size).await?;
 
+    // `rust/migrations`: on a database Rails migrated, the schema baseline is taken over
+    // as is (`RUN_MIGRATIONS=false` skips this, as in the Rails image).
+    if std::env::var("RUN_MIGRATIONS").is_ok_and(|v| v == "false") {
+        tracing::info!("RUN_MIGRATIONS=false: not migrating the database");
+    } else {
+        let baseline = loco_db::migrate(&db).await?;
+        if baseline == loco_db::Baseline::AdoptedRailsSchema {
+            tracing::info!(
+                version = loco_db::EXPECTED_SCHEMA_VERSION,
+                "took over the database Rails migrated"
+            );
+        }
+    }
     match loco_db::schema_version(&db).await? {
         Some(v) if v == loco_db::EXPECTED_SCHEMA_VERSION => {}
-        Some(v) => tracing::warn!(
-            found = v,
-            expected = loco_db::EXPECTED_SCHEMA_VERSION,
-            "database schema version differs from the one this build targets"
+        found => anyhow::bail!(
+            "database schema version is {found:?}, expected {} (run the migrations)",
+            loco_db::EXPECTED_SCHEMA_VERSION
         ),
-        None => anyhow::bail!("database is not migrated (schema_migrations is empty)"),
     }
-
-    // Rust-owned tables (job queue, sessions); the Rails schema is untouched.
-    loco_db::migrate(&db).await?;
 
     let bind = config.bind;
     let job_concurrency = config.job_concurrency;

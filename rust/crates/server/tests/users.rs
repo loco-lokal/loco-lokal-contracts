@@ -224,7 +224,10 @@ async fn user_row(db: &PgPool, email: &str) -> Option<(String, String, Option<St
 
 #[sqlx::test(
     migrations = false,
-    fixtures(path = "../../../schema", scripts("baseline"))
+    fixtures(
+        path = "../../../migrations",
+        scripts("20261025120002_rails_schema_baseline")
+    )
 )]
 async fn invites_lists_edits_and_archives_users(db: PgPool) {
     let account_id = insert_account(&db, "en-US").await;
@@ -372,7 +375,10 @@ async fn invites_lists_edits_and_archives_users(db: PgPool) {
 
 #[sqlx::test(
     migrations = false,
-    fixtures(path = "../../../schema", scripts("baseline"))
+    fixtures(
+        path = "../../../migrations",
+        scripts("20261025120002_rails_schema_baseline")
+    )
 )]
 async fn changes_contact_details_and_the_password(db: PgPool) {
     let account_id = insert_account(&db, "en-US").await;
@@ -469,7 +475,10 @@ async fn changes_contact_details_and_the_password(db: PgPool) {
 
 #[sqlx::test(
     migrations = false,
-    fixtures(path = "../../../schema", scripts("baseline"))
+    fixtures(
+        path = "../../../migrations",
+        scripts("20261025120002_rails_schema_baseline")
+    )
 )]
 async fn sets_up_and_removes_two_factor_authentication(db: PgPool) {
     let account_id = insert_account(&db, "en-US").await;
@@ -563,7 +572,10 @@ async fn sets_up_and_removes_two_factor_authentication(db: PgPool) {
 
 #[sqlx::test(
     migrations = false,
-    fixtures(path = "../../../schema", scripts("baseline"))
+    fixtures(
+        path = "../../../migrations",
+        scripts("20261025120002_rails_schema_baseline")
+    )
 )]
 async fn stores_the_matched_otp_timestep_and_rejects_its_replay(db: PgPool) {
     let account_id = insert_account(&db, "en-US").await;
@@ -614,7 +626,10 @@ async fn consumed_timestep(db: &PgPool, user_id: i64) -> Option<i32> {
 
 #[sqlx::test(
     migrations = false,
-    fixtures(path = "../../../schema", scripts("baseline"))
+    fixtures(
+        path = "../../../migrations",
+        scripts("20261025120002_rails_schema_baseline")
+    )
 )]
 async fn admin_email_changes_and_reinvites_clear_the_reset_token(db: PgPool) {
     let account_id = insert_account(&db, "en-US").await;

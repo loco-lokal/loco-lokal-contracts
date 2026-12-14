@@ -1,8 +1,12 @@
 name: loco-lokal-docs-local
 
+# The Rust server (rust/Dockerfile). It takes over a database the Rails image migrated (the
+# volumes of earlier runs), keeping logins, API tokens, signer links and stored files.
 services:
   app:
-    build: .
+    build:
+      context: .
+      dockerfile: rust/Dockerfile
     image: loco-lokal-docs:local
     restart: unless-stopped
     depends_on:

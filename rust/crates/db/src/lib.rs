@@ -1,7 +1,8 @@
-//! Database access over the existing Rails-managed PostgreSQL schema (`db/schema.rb`).
+//! Database access over the PostgreSQL schema Rails built (`db/schema.rb`).
 //!
-//! Until cutover, Rails migrations own the schema. Queries use `sqlx` compile-time
-//! checking against a migrated database, or the offline data in `rust/.sqlx/` when
+//! `rust/migrations` owns the schema: its first migration is the Rails schema as a baseline,
+//! and later changes are new migrations there. Queries use `sqlx` compile-time checking
+//! against a migrated database, or the offline data in `rust/.sqlx/` when
 //! `SQLX_OFFLINE=true`.
 
 pub mod destroy;
@@ -23,19 +24,104 @@ use std::time::Duration;
 
 pub use sqlx::{PgConnection, PgPool};
 
-/// Tables only the Rust backend uses (`rust/migrations`): the job queue and sessions.
-/// They are kept out of `rust/schema/baseline.sql`.
+/// `rust/migrations`: the Rails schema baseline, then the Rust-only tables (the job queue
+/// and sessions) and later changes.
 pub static MIGRATOR: sqlx::migrate::Migrator = sqlx::migrate!("../../migrations");
 
-/// Applies the Rust-owned migrations; the Rails schema is left alone.
-pub async fn migrate(db: &PgPool) -> Result<(), sqlx::migrate::MigrateError> {
-    MIGRATOR.run(db).await
-}
-use sqlx::postgres::PgPoolOptions;
-
-/// Latest Rails migration version this code was written against (`db/schema.rb`).
+/// The last Rails migration (`db/schema.rb`), which is also the version of the baseline
+/// migration (`rust/migrations/20261025120002_rails_schema_baseline.sql`).
 #[allow(clippy::inconsistent_digit_grouping)] // grouped like the Rails version YYYY_MM_DD_HHMMSS
 pub const EXPECTED_SCHEMA_VERSION: i64 = 2026_10_25_120_002;
+
+/// What [`migrate`] did with the Rails schema baseline.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Baseline {
+    /// Recorded as applied before (or created now, on an empty database).
+    Applied,
+    /// The database was migrated by Rails: the baseline was recorded as applied without
+    /// running it.
+    AdoptedRailsSchema,
+}
+
+#[derive(Debug, thiserror::Error)]
+pub enum MigrateError {
+    #[error(transparent)]
+    Migrate(#[from] sqlx::migrate::MigrateError),
+    #[error(transparent)]
+    Sqlx(#[from] sqlx::Error),
+    #[error(
+        "the database was migrated by Rails to version {found:?}, but the Rust server \
+         takes over at version {expected}; run the Rails migrations up to {expected} first"
+    )]
+    RailsVersion { found: Option<i64>, expected: i64 },
+}
+
+/// Brings the database up to date with `rust/migrations`.
+///
+/// On an empty database, the baseline migration creates the Rails schema. On a database
+/// that Rails has migrated (it has `schema_migrations` but sqlx has not recorded the
+/// baseline), the baseline is recorded as applied without running it, provided Rails got
+/// exactly to [`EXPECTED_SCHEMA_VERSION`]; then the remaining migrations run.
+pub async fn migrate(db: &PgPool) -> Result<Baseline, MigrateError> {
+    use sqlx::migrate::Migrate;
+
+    let mut conn = db.acquire().await?;
+    // The migrator takes the same session-level advisory lock again (PostgreSQL's advisory
+    // locks are re-entrant), so checking and recording the baseline cannot race another
+    // booting server.
+    conn.lock().await?;
+    match migrate_locked(&mut conn).await {
+        Ok(baseline) => {
+            conn.unlock().await?;
+            Ok(baseline)
+        }
+        Err(err) => {
+            // A failed migration can leave the migrator's own lock held; closing the
+            // connection releases every lock of its session.
+            let _ = conn.close().await;
+            Err(err)
+        }
+    }
+}
+
+async fn migrate_locked(conn: &mut PgConnection) -> Result<Baseline, MigrateError> {
+    use sqlx::migrate::Migrate;
+
+    conn.ensure_migrations_table(&MIGRATOR.table_name).await?;
+    let baseline_recorded = conn
+        .list_applied_migrations(&MIGRATOR.table_name)
+        .await?
+        .iter()
+        .any(|m| m.version == EXPECTED_SCHEMA_VERSION);
+    let rails_migrated: bool =
+        sqlx::query_scalar("SELECT to_regclass('public.schema_migrations') IS NOT NULL")
+            .fetch_one(&mut *conn)
+            .await?;
+
+    let baseline = if !baseline_recorded && rails_migrated {
+        let found: Option<i64> =
+            sqlx::query_scalar("SELECT MAX(version::bigint) FROM public.schema_migrations")
+                .fetch_one(&mut *conn)
+                .await?;
+        if found != Some(EXPECTED_SCHEMA_VERSION) {
+            return Err(MigrateError::RailsVersion {
+                found,
+                expected: EXPECTED_SCHEMA_VERSION,
+            });
+        }
+        MIGRATOR
+            .run_direct(Some(EXPECTED_SCHEMA_VERSION), &mut *conn, true)
+            .await?;
+        Baseline::AdoptedRailsSchema
+    } else {
+        Baseline::Applied
+    };
+
+    MIGRATOR.run_direct(None, &mut *conn, false).await?;
+    Ok(baseline)
+}
+
+use sqlx::postgres::PgPoolOptions;
 
 #[derive(Debug, thiserror::Error)]
 pub enum DbError {

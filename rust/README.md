@@ -19,7 +19,7 @@ rust/scripts/fetch-pdfium.sh   # pinned, checksum-verified libpdfium -> rust/ven
 rust/scripts/fetch-onnx.sh     # field detection model and ONNX Runtime 1.24.4 -> rust/vendor/onnx
 ```
 
-Set `PDFIUM_LIB_DIR` to use a libpdfium from somewhere else. `ONNX_MODEL_PATH` and `ORT_DYLIB_PATH` override the model and the ONNX Runtime library. Without them, the server uses `$APP_ROOT/tmp/model.onnx` (where the Docker image puts the model), then `rust/vendor/onnx`, and the system's `libonnxruntime.so.1` (Alpine's `onnxruntime` package in the Docker image). ONNX Runtime is loaded when field detection first runs, so the server starts without it.
+Set `PDFIUM_LIB_DIR` to use a libpdfium from somewhere else. `ONNX_MODEL_PATH` and `ORT_DYLIB_PATH` override the model and the ONNX Runtime library. Without them, the server uses `$APP_ROOT/tmp/model.onnx` (where the Docker image puts the model), then `rust/vendor/onnx`, and the system's `libonnxruntime.so.1` (the Rust image sets `ORT_DYLIB_PATH` to its copy in `/usr/lib/onnxruntime`). ONNX Runtime is loaded when field detection first runs, so the server starts without it.
 
 ## Dev services
 
@@ -33,20 +33,33 @@ docker compose -f compose.rust-dev.yml up -d --build
 | rails | `http://localhost:3000` | Reference app. Runs the Rails migrations on boot |
 | mailpit | `http://localhost:8025`, SMTP `:1025` | Captured mail |
 
-Rails owns the schema until cutover. After Rails migrations change, rebuild the `rails` service, then refresh the snapshots:
+## Schema and migrations
+
+`migrations/` owns the schema. `20261025120002_rails_schema_baseline.sql` is the Rails schema at the last Rails migration (`20261025120002`, `EXPECTED_SCHEMA_VERSION` in `crates/db/src/lib.rs`); the files after it add the Rust-only tables (the `rust_jobs` queue, `rust_sessions`) and later changes. The server applies them at boot (`loco_db::migrate`, skipped with `RUN_MIGRATIONS=false`):
+
+- On an empty database, the baseline creates the Rails schema.
+- On a database Rails migrated (production, the `rails` dev service), the baseline is recorded in `_sqlx_migrations` as applied without running it, but only if Rails' `schema_migrations` ends at exactly `20261025120002`. Any other version stops the boot with an error. Then the remaining migrations run. `20261214000001_schedule_pending_expirations.sql` schedules the expirations Sidekiq kept in Redis on `rust_jobs`.
+
+Add schema changes as new files in `migrations/`, never as Rails migrations, and never edit an applied file (sqlx checks checksums). While the Rails image is the rollback target, keep changes additive so that it still runs on the database. Afterwards refresh the offline query data:
 
 ```sh
-rust/scripts/dump-schema.sh                  # rust/schema/baseline.sql (used by CI)
+cargo run -p loco-server                    # once: takes over the dev database (build with SQLX_OFFLINE=true if the tables are missing)
 cd rust && cargo sqlx prepare --workspace    # rust/.sqlx offline query data
 ```
 
-Also update `EXPECTED_SCHEMA_VERSION` in `crates/db/src/lib.rs`.
+Don't use `sqlx migrate run` on a database Rails migrated: it would run the baseline. CI applies the files with `psql` to an empty database.
 
-Tables that only the Rust backend uses (the `rust_jobs` queue and `rust_sessions`) live in `migrations/`. The server applies them at boot, and they are kept out of `baseline.sql`. Apply them to the dev database by hand when query macros need them:
+## Docker image
+
+`rust/Dockerfile` builds the server image from the repository root:
 
 ```sh
-cd rust && sqlx migrate run --source migrations
+docker build -f rust/Dockerfile -t loco-lokal-contracts:rust .
 ```
+
+It builds the Shakapacker assets with Node (`scripts/build-assets.sh production`), fetches pdfium, ONNX Runtime with the field detection model, and the fonts with the `fetch-*.sh` scripts (checksum-verified), and compiles `loco-server` with `SQLX_OFFLINE=true`. The runtime image is Debian slim. It runs as the Rails image's user (uid/gid 2000) with the same `WORKDIR` (`/data/docuseal`), port 3000, `/fonts` and `/app/tmp/model.onnx`, so it starts on the Rails image's volume and database. Like Rails, it generates `$WORKDIR/docuseal.env` with a new `SECRET_KEY_BASE` on first boot when none is set. It needs no Redis.
+
+`compose.local.yml` builds this image. The `Build Docker Images` workflow publishes it as `ghcr.io/loco-lokal/loco-lokal-contracts`, which the chart deploys, and the Rails image as `ghcr.io/loco-lokal/loco-lokal-contracts-rails` for rolling back.
 
 ## Golden fixtures
 
@@ -136,7 +149,10 @@ cd rust/scripts/parity
 ./integrations.py                                    # API token, webhooks and their events, email SMTP, storage, search reindex, timestamp server, signature verification (seeds its own accounts)
 ./embed_scripts.py                                   # /js/:filename: the placeholder script, route matching, ETag and 304 (needs no seed)
 ./exports.py                                         # submission exports: the modal, CSV and XLSX with each search and filter (seeds its own accounts)
+./cutover.py check                                   # the Rust server on a database Rails produced: takeover, logins, API tokens, signer links, stored files
 ```
+
+`cutover.py` checks the cutover on a copy of production (or, in development, a database only Rails has used, filled by `cutover.py seed "$PARITY_TOKEN" "$PARITY_TEMPLATE_ID"` before the Rust server first boots on it). The Rust server takes the copy over at boot; then `check` compares both servers on it: the recorded migrations and scheduled expirations, sign-in with the `CUTOVER_LOGINS` credentials, every API token (decrypted with `SECRET_KEY_BASE` or `ENCRYPTION_SECRET`) on `/api/user`, `/api/templates` and `/api/submissions`, `/s/:slug` for parties in each state and `/d/:slug` for share links, and the bytes of every file those API responses link to. `docs/deployment.md` describes the run against production data.
 
 `documents.py` uses the user and the PDFs of `uploads.py` (with `documents_seed.rb`'s files) and needs Pillow and poppler (`pdftoppm`, `pdftotext`). `DOCUMENTS_KEEP=1` keeps the templates it creates.
 
@@ -404,7 +420,17 @@ Expiration and the remaining background jobs (issue #24):
 
 `webhooks.py` covers these: `submission.expired` after creating through the API and the share link, after a `PUT` that moves `expire_at` (one webhook, for the new time), and none after archiving or declining first.
 
+Cutover packaging (issue #25):
+
+- `rust/Dockerfile` builds the server image with the assets, pdfium, the fonts and the ONNX model (see "Docker image"). `compose.local.yml` and the chart use it; the chart's env drops Puma, Sidekiq and Redis settings for `JOB_CONCURRENCY` and `DATABASE_POOL`.
+- `migrations/` starts with the Rails schema as a baseline, which the server adopts on a database Rails migrated (see "Schema and migrations"). Expirations that Sidekiq scheduled in Redis are scheduled again on `rust_jobs`. The server refuses to start on a database at another Rails version.
+- Without `SECRET_KEY_BASE`, production boot writes `$WORKDIR/docuseal.env` as `config/dotenv.rb` does. `DATABASE_HOST`/`_USER`/`_PASSWORD`/`_NAME` are escaped in the connection URL.
+- `cutover.py` passes on a database Rails produced, except for `/` (below). It found three differences, now fixed: the order of a submission's parties in the API and webhooks (Rails' unordered preload returns them as Postgres scans them, not by id), Devise 5's "Invalid email or password." (the key is lowercased), and line breaks before `</button>` on the sign-in, password, two-factor and setup pages.
+- Rails sessions and remember-me cookies are not carried over: users sign in again after the cutover. Jobs waiting in Sidekiq's queues (other than expirations) are not moved; stop Rails' workers once its queues are empty.
+
 These parts return 422 ("not supported yet") or are still missing:
+
+- The dashboard at `/` (`DashboardController#index`: the template list, folders and uploads) is a placeholder page until issue #16 ports it; `cutover.py` reports it as a difference.
 
 - Field detection with a model other than the v2 one (without an `orig_target_sizes` input), and image documents whose first preview is a JPEG, a grayscale PNG or a 16-bit PNG.
 

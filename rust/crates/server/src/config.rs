@@ -1,9 +1,13 @@
 //! Runtime configuration, read from the same environment variables as the Rails app
 //! (`config/dotenv.rb`, `config/environments/production.rb`).
 
-use std::{net::SocketAddr, path::PathBuf};
+use std::{
+    net::SocketAddr,
+    path::{Path, PathBuf},
+};
 
 use anyhow::{Context, bail};
+use percent_encoding::{NON_ALPHANUMERIC, utf8_percent_encode};
 
 #[derive(Clone, Debug)]
 pub struct Config {
@@ -36,10 +40,14 @@ impl Config {
     pub fn from_env() -> anyhow::Result<Self> {
         let workdir = PathBuf::from(var("WORKDIR").unwrap_or_else(|| ".".into()));
 
-        // Like Rails: without SECRET_KEY_BASE, load `$WORKDIR/docuseal.env` if it exists.
-        // Generating that file on first boot is handled at cutover.
+        // Like `config/dotenv.rb`: without SECRET_KEY_BASE, load `$WORKDIR/docuseal.env`,
+        // which production creates with a new key on first boot.
         if var("SECRET_KEY_BASE").is_none() {
+            let production = var("RAILS_ENV").as_deref() == Some("production");
             let dotenv = workdir.join("docuseal.env");
+            if production && !dotenv.exists() {
+                write_default_dotenv(&dotenv)?;
+            }
             if dotenv.exists() {
                 dotenvy::from_path(&dotenv)
                     .with_context(|| format!("loading {}", dotenv.display()))?;
@@ -99,12 +107,75 @@ fn database_url() -> anyhow::Result<String> {
     let password = var("DATABASE_PASSWORD").unwrap_or_default();
     let name = var("DATABASE_NAME").unwrap_or_default();
 
+    // Rails passes these to the driver as they are; in a URL they must be escaped (a
+    // generated password can contain `@`, `/` or `#`).
+    let enc = |v: &str| utf8_percent_encode(v, NON_ALPHANUMERIC).to_string();
     Ok(format!(
-        "postgresql://{user}:{password}@{host}:{port}/{name}"
+        "postgresql://{}:{}@{host}:{port}/{}",
+        enc(&user),
+        enc(&password),
+        enc(&name)
     ))
+}
+
+/// The file `config/dotenv.rb` writes on a production instance's first boot: an empty
+/// `DATABASE_URL` line and a `SECRET_KEY_BASE` of `SecureRandom.hex(64)`. Only the owner
+/// can read it.
+fn write_default_dotenv(path: &Path) -> anyhow::Result<()> {
+    use std::io::Write as _;
+
+    let mut bytes = [0u8; 64];
+    rand::fill(&mut bytes);
+    let secret = hex::encode(bytes);
+    let contents = format!(
+        "DATABASE_URL= # keep empty to use sqlite or specify postgresql database URL\n\
+         SECRET_KEY_BASE={secret}\n"
+    );
+    let mut options = std::fs::OpenOptions::new();
+    options.write(true).create_new(true);
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options
+        .open(path)
+        .and_then(|mut file| file.write_all(contents.as_bytes()))
+        .with_context(|| format!("writing {}", path.display()))?;
+    tracing::info!(path = %path.display(), "generated SECRET_KEY_BASE");
+    Ok(())
 }
 
 /// Environment variable, treating empty values as unset (Rails uses `.to_s.empty?`).
 fn var(key: &str) -> Option<String> {
     std::env::var(key).ok().filter(|v| !v.is_empty())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn default_dotenv_has_a_new_secret_and_loads_like_rails() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("docuseal.env");
+        write_default_dotenv(&path).unwrap();
+
+        let vars: Vec<(String, String)> = dotenvy::from_path_iter(&path)
+            .unwrap()
+            .map(Result::unwrap)
+            .collect();
+        assert_eq!(vars.len(), 2);
+        assert_eq!(vars[0], ("DATABASE_URL".into(), String::new()));
+        assert_eq!(vars[1].0, "SECRET_KEY_BASE");
+        assert_eq!(vars[1].1.len(), 128);
+        assert!(vars[1].1.bytes().all(|b| b.is_ascii_hexdigit()));
+        #[cfg(unix)]
+        assert_eq!(
+            std::os::unix::fs::PermissionsExt::mode(
+                &std::fs::metadata(&path).unwrap().permissions()
+            ) & 0o777,
+            0o600
+        );
+
+        // An existing file is never replaced.
+        assert!(write_default_dotenv(&path).is_err());
+    }
 }

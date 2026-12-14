@@ -142,7 +142,10 @@ fn past() -> NaiveDateTime {
 
 #[sqlx::test(
     migrations = false,
-    fixtures(path = "../../../schema", scripts("baseline"))
+    fixtures(
+        path = "../../../migrations",
+        scripts("20261025120002_rails_schema_baseline")
+    )
 )]
 async fn sends_the_expired_webhook_when_due(db: PgPool) {
     let state = state(&db).await;
@@ -181,7 +184,10 @@ async fn sends_the_expired_webhook_when_due(db: PgPool) {
 
 #[sqlx::test(
     migrations = false,
-    fixtures(path = "../../../schema", scripts("baseline"))
+    fixtures(
+        path = "../../../migrations",
+        scripts("20261025120002_rails_schema_baseline")
+    )
 )]
 async fn skips_submissions_that_no_longer_expire_then(db: PgPool) {
     let state = state(&db).await;

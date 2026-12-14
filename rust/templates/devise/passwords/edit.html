@@ -33,9 +33,11 @@
     </div>
     <div class="form-control">
       {% if invitation %}
-      <button name="button" type="submit" class="base-button">{{ buttons.button_title(title=t('save_password_and_sign_in'), disabled_with=t('saving')) }}</button>
+      <button name="button" type="submit" class="base-button">{{ buttons.button_title(title=t('save_password_and_sign_in'), disabled_with=t('saving')) }}
+</button>
       {% else %}
-      <button name="button" type="submit" class="base-button">{{ buttons.button_title(title=t('change_my_password'), disabled_with=t('changing_password')) }}</button>
+      <button name="button" type="submit" class="base-button">{{ buttons.button_title(title=t('change_my_password'), disabled_with=t('changing_password')) }}
+</button>
       {% endif %}
     </div>
 </form></div>

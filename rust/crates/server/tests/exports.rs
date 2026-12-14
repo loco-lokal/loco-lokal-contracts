@@ -197,7 +197,10 @@ async fn seed(db: &PgPool, email: &str) -> i64 {
 
 #[sqlx::test(
     migrations = false,
-    fixtures(path = "../../../schema", scripts("baseline"))
+    fixtures(
+        path = "../../../migrations",
+        scripts("20261025120002_rails_schema_baseline")
+    )
 )]
 async fn exports_csv_and_xlsx(db: PgPool) {
     let template = seed(&db, "ana@example.com").await;

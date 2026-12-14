@@ -29,3 +29,9 @@
 /docuseal
 .DS_Store
 .env
+
+# Rust build outputs, downloaded native libraries and local data (rust/Dockerfile builds
+# and downloads its own)
+/rust/target
+/rust/vendor
+/rust/tmp
