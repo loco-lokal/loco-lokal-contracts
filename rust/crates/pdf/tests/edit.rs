@@ -71,7 +71,7 @@ fn overlays_signs_and_renders() {
     draw(&mut editor, "Helvetica", "Grüße € ✓");
     let check = image::load_from_memory(
         &std::fs::read(
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../lib/pdf_icons/check.png"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/pdf_icons/check.png"),
         )
         .unwrap(),
     )
