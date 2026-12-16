@@ -11,10 +11,8 @@ use loco_pdf::edit::{
 use rsa::{RsaPrivateKey, pkcs8::EncodePrivateKey};
 
 fn fixture() -> Vec<u8> {
-    std::fs::read(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../spec/fixtures/sample-document.pdf"),
-    )
-    .unwrap()
+    std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/sample-document.pdf"))
+        .unwrap()
 }
 
 fn signing_key() -> SigningKey {

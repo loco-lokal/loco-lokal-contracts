@@ -66,6 +66,12 @@ For the Loco Lokal Kubernetes deployment, see [the deployment runbook](docs/depl
 and [`charts/loco-lokal-contracts`](charts/loco-lokal-contracts). The chart is prepared for
 the `loco-lokal` ApplicationSet and namespace, shared PostgreSQL, and retained document storage.
 
+The backend in this repository is a Rust port of DocuSeal's Rails application; see
+[`rust/README.md`](rust/README.md) for building, running and testing it, and
+`docker compose -f compose.local.yml up -d --build` for a local instance. The Rails code has
+been removed. The buttons and commands below deploy the upstream DocuSeal images, not this
+source.
+
 |Heroku|Railway|
 |:--:|:---:|
 | [<img alt="Deploy on Heroku" src="https://www.herokucdn.com/deploy/button.svg" height="40">](https://heroku.com/deploy?template=https://github.com/docusealco/docuseal-heroku) | [<img alt="Deploy on Railway" src="https://railway.app/button.svg" height="40">](https://railway.com/deploy/IGoDnc?referralCode=ruU7JR)|

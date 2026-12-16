@@ -81,8 +81,7 @@ mod tests {
     fn reads_sample_fixture() {
         let pdfium = load_pdfium(&default_library_dir()).expect("run rust/scripts/fetch-pdfium.sh");
         let bytes = std::fs::read(
-            Path::new(env!("CARGO_MANIFEST_DIR"))
-                .join("../../../spec/fixtures/sample-document.pdf"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/sample-document.pdf"),
         )
         .unwrap();
 

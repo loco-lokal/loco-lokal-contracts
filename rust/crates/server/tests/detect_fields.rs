@@ -190,7 +190,7 @@ async fn streams_detected_fields_per_page(db: PgPool) {
     let state = AppState::build(test_config(), db.clone()).await.unwrap();
     let pdf = std::fs::read(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../../spec/fixtures/sample-document.pdf"
+        "/../../fixtures/sample-document.pdf"
     ))
     .unwrap();
     let blob = state

@@ -48,7 +48,7 @@ const US_TIMEZONES: &[&str] = &[
 ];
 const A4: (f64, f64) = (595.275_591, 841.889_764);
 const LETTER: (f64, f64) = (612.0, 792.0);
-const LOGO_PNG: &[u8] = include_bytes!("../../../../../lib/pdf_icons/logo.png");
+const LOGO_PNG: &[u8] = include_bytes!("../../../../data/pdf_icons/logo.png");
 
 const WITH_AUDIT_VALUES_KEY: &str = "with_audit_values";
 const WITH_AUDIT_SENDER_KEY: &str = "with_audit_sender";

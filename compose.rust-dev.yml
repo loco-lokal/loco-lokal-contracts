@@ -3,8 +3,11 @@
 #   docker compose -f compose.rust-dev.yml up -d postgres mailpit   # DB + mail only
 #   docker compose -f compose.rust-dev.yml up -d --build            # + Rails reference app
 #
-# The Rails service runs the existing migrations on boot, which creates the schema the
-# Rust code is checked against, and serves as the reference implementation for parity tests.
+# The Rails service is the reference implementation for the parity checks. Its code is no
+# longer in this tree, so it is built from the last commit that had it (on the `rust`
+# branch, before the Rails backend was removed). It runs the Rails migrations on boot,
+# which create the schema `rust/migrations` starts from. Read the Ruby source at the same
+# commit: `git show 499fb0e10a51c1edf8549f32fc19a12ef22ff0a5:app/controllers/...`.
 name: loco-lokal-rust-dev
 
 services:
@@ -33,7 +36,7 @@ services:
       - '127.0.0.1:8025:8025'
 
   rails:
-    build: .
+    build: https://github.com/loco-lokal/loco-lokal-contracts.git#499fb0e10a51c1edf8549f32fc19a12ef22ff0a5
     image: loco-lokal-docs:rust-dev-reference
     restart: unless-stopped
     depends_on:

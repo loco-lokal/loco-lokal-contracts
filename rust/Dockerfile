@@ -2,9 +2,8 @@
 #
 #   docker build -f rust/Dockerfile -t loco-lokal-contracts:rust .
 #
-# The server reads the Rails views' icons and error pages, the locales, `public/` and
-# `rust/templates` from APP_ROOT (/app), so those are copied as they are. The Rails image
-# (`Dockerfile`) stays the reference app of `compose.rust-dev.yml`.
+# The server reads the icons and error pages in `app/views`, the locales, `public/` and
+# `rust/templates` from APP_ROOT (/app), so those are copied as they are.
 
 ARG RUST_VERSION=1.99.1
 ARG NODE_VERSION=20.19.0
@@ -18,12 +17,14 @@ WORKDIR /app
 COPY package.json yarn.lock ./
 RUN yarn install --frozen-lockfile --network-timeout 1000000
 
-COPY bin/shakapacker ./bin/shakapacker
 COPY config/webpack ./config/webpack
 COPY config/shakapacker.yml ./config/shakapacker.yml
 COPY postcss.config.js tailwind.config.js tailwind.form.config.js tailwind.dynamic.config.js tailwind.application.config.js ./
 COPY app/javascript ./app/javascript
-COPY app/views ./app/views
+# Tailwind keeps the classes it finds in these (the `content` of tailwind.*.config.js).
+COPY app/views/icons ./app/views/icons
+COPY rust/templates ./rust/templates
+COPY rust/crates/server/src ./rust/crates/server/src
 COPY rust/scripts/build-assets.sh ./rust/scripts/build-assets.sh
 
 RUN rust/scripts/build-assets.sh production

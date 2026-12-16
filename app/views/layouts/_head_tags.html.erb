@@ -1,8 +1,0 @@
-<title>
-  <%= turbo_native_app? ? content_for(:native_title) : (content_for(:html_title) || t('agency.page_title')) %>
-</title>
-<%= render 'shared/meta' %>
-<% if turbo_native_app? %>
-  <meta name="turbo-cache-control" content="no-preview">
-  <%= render 'layouts/native_styles' %>
-<% end %>

@@ -67,7 +67,7 @@ async fn renders_stores_and_reuses_jpeg_previews(db: PgPool) {
     let state = AppState::build(test_config(), db.clone()).await.unwrap();
     let pdf = std::fs::read(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../../../spec/fixtures/sample-document.pdf"
+        "/../../fixtures/sample-document.pdf"
     ))
     .unwrap();
     let blob = state
