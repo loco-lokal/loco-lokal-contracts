@@ -1,7 +1,0 @@
-<% unless turbo_native_ios? %>
-  <div class="mt-2 mb-1">
-    <div class="tooltip tooltip-no-touch w-full" data-tip="<%= t('unlock_with_docuseal_pro') %>">
-      <button type="button" class="btn btn-sm btn-primary text-gray-400 w-full" disabled><%= submitter.sent_at? ? t('re_send_sms') : t('send_sms') %></button>
-    </div>
-  </div>
-<% end %>

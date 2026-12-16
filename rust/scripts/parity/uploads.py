@@ -402,7 +402,7 @@ def main():
              files=[pdf("encrypted.pdf")], json_response=True)
         same("search entry", search_entry(ids["rails"]), search_entry(ids["rust"]))
 
-    docx = (ROOT / "spec/fixtures/fieldtags.docx").read_bytes()
+    docx = (ROOT / "rust/fixtures/fieldtags.docx").read_bytes()
     unsupported_case(sessions, "Word document", [("files[]", "fieldtags.docx", DOCX, docx)])
     archive = io.BytesIO()
     with zipfile.ZipFile(archive, "w") as zf:

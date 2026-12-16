@@ -21,7 +21,7 @@ const HEIGHT: u32 = 200;
 /// `<span size="90">`.
 const SIZE: f64 = 90.0;
 const LRM: char = '\u{200E}';
-const LOGO: &[u8] = include_bytes!("../../../../../lib/pdf_icons/stamp-logo.png");
+const LOGO: &[u8] = include_bytes!("../../../../data/pdf_icons/stamp-logo.png");
 
 /// `build_attachment(submitter, with_logo:)`: the uuid of the party's attachment with
 /// this image (an existing one with the same checksum, or a new one).

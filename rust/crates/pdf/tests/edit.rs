@@ -11,10 +11,8 @@ use loco_pdf::edit::{
 use rsa::{RsaPrivateKey, pkcs8::EncodePrivateKey};
 
 fn fixture() -> Vec<u8> {
-    std::fs::read(
-        Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../spec/fixtures/sample-document.pdf"),
-    )
-    .unwrap()
+    std::fs::read(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../fixtures/sample-document.pdf"))
+        .unwrap()
 }
 
 fn signing_key() -> SigningKey {
@@ -73,7 +71,7 @@ fn overlays_signs_and_renders() {
     draw(&mut editor, "Helvetica", "Grüße € ✓");
     let check = image::load_from_memory(
         &std::fs::read(
-            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../lib/pdf_icons/check.png"),
+            Path::new(env!("CARGO_MANIFEST_DIR")).join("../../data/pdf_icons/check.png"),
         )
         .unwrap(),
     )

@@ -33,8 +33,8 @@ The patch was prepared against infra commit
 
 ```sh
 # Run from a clean checkout of loco-local-infra. Use the actual path to this checkout.
-git apply --check '/Users/vincent/Documents/ChatGPT/Loco Lokal Contracts/docs/loco-local-infra.patch'
-git apply '/Users/vincent/Documents/ChatGPT/Loco Lokal Contracts/docs/loco-local-infra.patch'
+git apply --check /path/to/loco-lokal-contracts/docs/loco-local-infra.patch
+git apply /path/to/loco-lokal-contracts/docs/loco-local-infra.patch
 ```
 
 The existing namespace already receives `ghcr-pull` and may use the `ghcr` store, so no new
@@ -72,9 +72,10 @@ Infisical project, and add those names to `secretKeys`.
 CI builds the Rust server (`rust/Dockerfile`) as
 `ghcr.io/loco-lokal/loco-lokal-contracts:<full-commit-SHA>` and `:latest` on every push to
 `main`, including chart-only changes, for amd64 and arm64 (each on a native runner). The
-ApplicationSet keeps setting `image.tag=$ARGOCD_APP_REVISION`. The same workflow publishes
-the Rails image as `ghcr.io/loco-lokal/loco-lokal-contracts-rails` with the same tags, for
-rolling back (see "Rust server cutover").
+ApplicationSet keeps setting `image.tag=$ARGOCD_APP_REVISION`. The Rails code is no longer in
+this repository, so no Rails image is built any more. Until the switch, `main` published the
+Rails app under the same repository; those tags are the rollback target (see "Rust server
+cutover").
 
 The server listens on port 3000 and runs its job workers in-process on PostgreSQL
 (`rust_jobs`, `JOB_CONCURRENCY`); there is no Redis. The Deployment runs one pod with
@@ -118,7 +119,7 @@ environment with the production `SECRET_KEY_BASE` (and `ENCRYPTION_SECRET`, if s
 
 1. Restore a `pg_dump` of production into an empty database and copy the data directory
    (or point both images at the same read-only storage bucket).
-2. Start the Rails image (`-rails`, the tag running in production) on the copy with
+2. Start the Rails image (the tag running in production) on the copy with
    `RUN_MIGRATIONS=false`, and the Rust image with `RUN_MIGRATIONS=true` on another port.
    The Rust server's log says "took over the database Rails migrated".
 3. From a checkout, run `rust/scripts/parity/cutover.py check` with `DATABASE_URL`,
@@ -130,10 +131,11 @@ environment with the production `SECRET_KEY_BASE` (and `ENCRYPTION_SECRET`, if s
 
 For the switch itself, stop the Rails pod (scale to 0) once Sidekiq's queues are empty,
 back up PostgreSQL and the volume, then let Argo CD roll out the Rust image. Do not run both
-images' workers against the database at the same time. To roll back, set
-`image.repository=ghcr.io/loco-lokal/loco-lokal-contracts-rails`: the Rails image still runs
-on the database because the Rust migrations only add tables, but jobs queued in `rust_jobs`
-(including expirations scheduled after the switch) are not run by Sidekiq.
+images' workers against the database at the same time. Note the image tag that ran before
+the switch: to roll back, pin `image.tag` to it (Argo CD would otherwise deploy the current
+revision, which is the Rust server). The Rails image still runs on the database because the
+Rust migrations only add tables, but jobs queued in `rust_jobs` (including expirations
+scheduled after the switch) are not run by Sidekiq.
 
 ## Validate and publish
 

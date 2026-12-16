@@ -89,7 +89,7 @@ def signed_documents(token, template_id, base):
 
 def main():
     token, template_id = sys.argv[1], int(sys.argv[2])
-    pdf = (ROOT / "spec/fixtures/sample-document.pdf").read_bytes()
+    pdf = (ROOT / "rust/fixtures/sample-document.pdf").read_bytes()
     b64 = base64.b64encode(pdf).decode()
 
     both(token, "merge without files", "/api/tools/merge", {})

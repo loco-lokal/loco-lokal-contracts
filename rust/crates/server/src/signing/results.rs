@@ -40,8 +40,8 @@ const TEXT_TOP_MARGIN: f64 = 1.0;
 const A4_WIDTH: f64 = 595.0;
 pub(super) const TESTING_FOOTER: &str = "Testing Document - NOT LEGALLY BINDING";
 const DEFAULT_FONTS: &[&str] = &["Times", "Helvetica", "Courier"];
-const CHECK_PNG: &[u8] = include_bytes!("../../../../../lib/pdf_icons/check.png");
-const PAPERCLIP_PNG: &[u8] = include_bytes!("../../../../../lib/pdf_icons/paperclip.png");
+const CHECK_PNG: &[u8] = include_bytes!("../../../../data/pdf_icons/check.png");
+const PAPERCLIP_PNG: &[u8] = include_bytes!("../../../../data/pdf_icons/paperclip.png");
 /// `PdfIcons::WIDTH`, `PdfIcons::HEIGHT`.
 const ICON_SIZE: f64 = 240.0;
 

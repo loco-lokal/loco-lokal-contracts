@@ -165,7 +165,7 @@ def main():
             {"file": ("signature.png", "image/png", signature_png())},
         )
         steps["remember cookie"] = (200, json.dumps(cookie(browser)), None)
-        pdf = (ROOT / "spec/fixtures/sample-document.pdf").read_bytes()
+        pdf = (ROOT / "rust/fixtures/sample-document.pdf").read_bytes()
         steps["upload file"] = browser.request(
             "POST", f"/s/{s}/upload", [("type", "file")], {"file": ("contract.pdf", "application/pdf", pdf)})
         signature_uuid = json.loads(steps["upload remembered"][1])["uuid"]

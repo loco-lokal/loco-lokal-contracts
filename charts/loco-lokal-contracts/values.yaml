@@ -1,7 +1,8 @@
 # The loco-lokal ApplicationSet deploys this chart into the loco-lokal namespace.
 # CI publishes the Rust server (rust/Dockerfile) under the full commit SHA on every push to
-# main; Argo CD overrides image.tag. To roll back to Rails, set image.repository to
-# ghcr.io/loco-lokal/loco-lokal-contracts-rails (same tags): it boots on the same database,
+# main; Argo CD overrides image.tag. This repository no longer builds a Rails image. To roll
+# back to Rails, pin image.tag to the commit SHA that ran before the switch (main published
+# the Rails app under this repository until then): it boots on the same database, because
 # the Rust migrations only add tables.
 image:
   repository: ghcr.io/loco-lokal/loco-lokal-contracts

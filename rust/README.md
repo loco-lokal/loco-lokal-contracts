@@ -1,6 +1,6 @@
 # Rust backend
 
-A rewrite of the Rails backend in Rust. Until it reaches parity, Rails stays the production app and the reference implementation. The Rust server uses the same PostgreSQL schema and stored files; PostgreSQL is the only supported database.
+A rewrite of the Rails backend in Rust. The Rails code has been removed from this repository (issue #26); it remains the reference implementation for the parity checks (see "Rails reference"). The Rust server uses the same PostgreSQL schema and stored files; PostgreSQL is the only supported database.
 
 ## Toolchain (macOS)
 
@@ -30,8 +30,19 @@ docker compose -f compose.rust-dev.yml up -d --build
 | Service | Address | Purpose |
 | --- | --- | --- |
 | postgres | `localhost:5435` (docuseal / docuseal_dev) | Shared dev database |
-| rails | `http://localhost:3000` | Reference app. Runs the Rails migrations on boot |
+| rails | `http://localhost:3000` | Reference app, built from the last commit with the Rails code. Runs the Rails migrations on boot |
 | mailpit | `http://localhost:8025`, SMTP `:1025` | Captured mail |
+
+## Rails reference
+
+The Rails code was removed in issue #26. Its last version is commit `499fb0e10a51c1edf8549f32fc19a12ef22ff0a5` on the `rust` branch, the code every parity check so far ran against. The `rails` service of `compose.rust-dev.yml` builds its image from that commit (a Git build context, so no checkout is needed). Read the Ruby source there when porting:
+
+```sh
+git show 499fb0e10a51c1edf8549f32fc19a12ef22ff0a5:app/controllers/dashboard_controller.rb
+git worktree add ../rails-reference 499fb0e10a51c1edf8549f32fc19a12ef22ff0a5   # the whole tree
+```
+
+The parity scripts run Ruby (`bin/rails runner`, the `*_seed.rb` files) inside that container, so they need no Ruby on the host. Comments such as "port of `lib/pdfium.rb`" refer to files at that commit.
 
 ## Schema and migrations
 
@@ -59,7 +70,7 @@ docker build -f rust/Dockerfile -t loco-lokal-contracts:rust .
 
 It builds the Shakapacker assets with Node (`scripts/build-assets.sh production`), fetches pdfium, ONNX Runtime with the field detection model, and the fonts with the `fetch-*.sh` scripts (checksum-verified), and compiles `loco-server` with `SQLX_OFFLINE=true`. The runtime image is Debian slim. It runs as the Rails image's user (uid/gid 2000) with the same `WORKDIR` (`/data/docuseal`), port 3000, `/fonts` and `/app/tmp/model.onnx`, so it starts on the Rails image's volume and database. Like Rails, it generates `$WORKDIR/docuseal.env` with a new `SECRET_KEY_BASE` on first boot when none is set. It needs no Redis.
 
-`compose.local.yml` builds this image. The `Build Docker Images` workflow publishes it as `ghcr.io/loco-lokal/loco-lokal-contracts`, which the chart deploys, and the Rails image as `ghcr.io/loco-lokal/loco-lokal-contracts-rails` for rolling back.
+`compose.local.yml` builds this image. The `Build Docker Images` workflow publishes it as `ghcr.io/loco-lokal/loco-lokal-contracts`, which the chart deploys. No Rails image is built any more: the rollback target is the Rails image that ran before the switch (`docs/deployment.md`).
 
 ## Golden fixtures
 
@@ -99,11 +110,13 @@ It also reads these, which Rails doesn't use:
 
 To send development mail to Mailpit, add `SMTP_ADDRESS=localhost SMTP_PORT=1025 SMTP_ENABLE_STARTTLS=false`.
 
-Pages are minijinja ports of `app/views` in `rust/templates/`. They use the Shakapacker asset build from `public/packs/manifest.json`, the icons in `app/views/icons/`, and the translations in `config/locales/`. Build the assets once (and again after JavaScript or CSS changes) with Node and Yarn; no Ruby is needed:
+Pages are minijinja ports of the Rails views (`app/views` at the reference commit) in `rust/templates/`. They use the Shakapacker asset build from `public/packs/manifest.json`, the icons in `app/views/icons/`, and the translations in `config/locales/`. Build the assets once (and again after JavaScript or CSS changes) with Node and Yarn; no Ruby is needed:
 
 ```sh
 scripts/build-assets.sh              # development; pass `production` for minified bundles
 ```
+
+Tailwind keeps only the classes it finds in the `content` files of `tailwind.application.config.js` and `tailwind.form.config.js`: the JavaScript and Vue sources, the icons, `rust/templates` and the few Rust files that write class names into pages (add a file there when Rust code starts writing classes). The form stylesheet scans only the templates the form layout renders, as Rails' did, and has a short safelist and blocklist so it stays identical to the Rails one. `scripts/parity/assets.py` compares the stylesheets with the Rails ones.
 
 ## Checks (same as CI)
 
@@ -150,9 +163,12 @@ cd rust/scripts/parity
 ./embed_scripts.py                                   # /js/:filename: the placeholder script, route matching, ETag and 304 (needs no seed)
 ./exports.py                                         # submission exports: the modal, CSV and XLSX with each search and filter (seeds its own accounts)
 ./cutover.py check                                   # the Rust server on a database Rails produced: takeover, logins, API tokens, signer links, stored files
+./assets.py "$PARITY_TOKEN" "$PARITY_TEMPLATE_ID"     # the stylesheets of the application and form layouts: rules and declarations
 ```
 
 `cutover.py` checks the cutover on a copy of production (or, in development, a database only Rails has used, filled by `cutover.py seed "$PARITY_TOKEN" "$PARITY_TEMPLATE_ID"` before the Rust server first boots on it). The Rust server takes the copy over at boot; then `check` compares both servers on it: the recorded migrations and scheduled expirations, sign-in with the `CUTOVER_LOGINS` credentials, every API token (decrypted with `SECRET_KEY_BASE` or `ENCRYPTION_SECRET`) on `/api/user`, `/api/templates` and `/api/submissions`, `/s/:slug` for parties in each state and `/d/:slug` for share links, and the bytes of every file those API responses link to. `docs/deployment.md` describes the run against production data.
+
+`assets.py` compares the stylesheets that the sign-in page and the share link `/d/:slug` link to, rule by rule. Rules only the Rust server has fail, and so do Rails-only rules whose classes a Rust template or Rust code uses; Rails-only rules for classes no Rust page uses yet (those of unported pages) are listed without failing. `assets.py --dirs A B` compares two `public/packs` builds instead, such as one from the reference commit and one from this tree.
 
 `documents.py` uses the user and the PDFs of `uploads.py` (with `documents_seed.rb`'s files) and needs Pillow and poppler (`pdftoppm`, `pdftotext`). `DOCUMENTS_KEEP=1` keeps the templates it creates.
 
@@ -427,6 +443,17 @@ Cutover packaging (issue #25):
 - Without `SECRET_KEY_BASE`, production boot writes `$WORKDIR/docuseal.env` as `config/dotenv.rb` does. `DATABASE_HOST`/`_USER`/`_PASSWORD`/`_NAME` are escaped in the connection URL.
 - `cutover.py` passes on a database Rails produced, except for `/` (below). It found three differences, now fixed: the order of a submission's parties in the API and webhooks (Rails' unordered preload returns them as Postgres scans them, not by id), Devise 5's "Invalid email or password." (the key is lowercased), and line breaks before `</button>` on the sign-in, password, two-factor and setup pages.
 - Rails sessions and remember-me cookies are not carried over: users sign in again after the cutover. Jobs waiting in Sidekiq's queues (other than expirations) are not moved; stop Rails' workers once its queues are empty.
+
+Removing the Rails backend (issue #26):
+
+- The Ruby code, the Gemfile, the Rails configuration, `db/`, `spec/`, `bin/`, the Procfiles and the Rails `Dockerfile` are gone, and so are the RuboCop, Erblint, Brakeman and RSpec CI jobs and the Rails image of the `Build Docker Images` workflow. What the Rust server and the asset build read stays where it was: `app/javascript`, `app/views/icons`, `app/views/errors`, `config/locales`, `config/webpack`, `config/shakapacker.yml`, `public/`, `package.json` and the Tailwind and PostCSS configuration. `docs/` stays.
+- `lib/pdf_icons` (the check mark, paperclip and logos drawn into result documents and the audit trail) moved to `rust/data/pdf_icons`. Before, `rust/Dockerfile` copied only `rust/` into its build stage, so those `include_bytes!` paths were outside it. The sample PDF, image and Word document of `spec/fixtures` moved to `rust/fixtures` for the tests and parity scripts.
+- Tailwind scans `rust/templates` and the Rust code that writes classes instead of the ERB views (see "Running"). The form stylesheet builds byte for byte as before. The application stylesheet keeps every rule a Rust page uses, and Rails' `shared/_classes.html.erb` list of classes set from code becomes its safelist. It drops 116 selectors whose classes only unported pages and branches use: the landing page, the dashboard and its filters, search, the template page, the add recipients modal and the Hotwire Native layouts. Those return when their templates are ported.
+- A new CI job, `Assets`, builds the bundles, which the RSpec job used to do.
+- The `rails` dev service builds from the last commit with the Rails code (see "Rails reference").
+- Apart from the smaller application stylesheet, the Rust server is unchanged: no route, page or job changed, and no new branch answers 422.
+
+`assets.py` covers the stylesheets.
 
 These parts return 422 ("not supported yet") or are still missing:
 

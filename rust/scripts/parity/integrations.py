@@ -847,7 +847,7 @@ def signed_pdf(directory):
 
 
 def verify_writes(sessions):
-    pdf = (Path(__file__).resolve().parents[3] / "spec/fixtures/sample-document.pdf").read_bytes()
+    pdf = (Path(__file__).resolve().parents[3] / "rust/fixtures/sample-document.pdf").read_bytes()
     with tempfile.TemporaryDirectory() as directory:
         signed = signed_pdf(directory)
     tampered = bytearray(signed)
